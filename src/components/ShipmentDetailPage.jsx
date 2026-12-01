@@ -58,11 +58,11 @@ import { getStorageLocations, getWarehouses } from '../api/storage';
 import useAuth from '../context/useAuth';
 import ImportedShipmentLines from './ImportedShipmentLines';
 import { OpenProductButton } from './AutopartPopup';
+import { OrderLinks } from './OrderPopup';
 import ShipmentBoxes from './ShipmentBoxes';
 import ShipmentMarkingCheck from './ShipmentMarkingCheck';
 import ShipmentMarkingScan from './ShipmentMarkingScan';
 import ShipmentPrintMenu from './ShipmentPrintMenu';
-import { Link } from 'react-router-dom';
 
 const { Title, Text } = Typography;
 const { Option } = Select;
@@ -712,13 +712,11 @@ const ShipmentDetailPage = () => {
                 </div>
             ),
         },
-        ...(shipment?.assembly_managed ? [{
+        {
             title: 'Заказ',
-            width: 80,
-            render: (_, row) => row.source_customer_order_id
-                ? <Link to={`/customer-orders/${row.source_customer_order_id}`}>#{row.source_customer_order_id}</Link>
-                : '—',
-        }] : []),
+            width: 100,
+            render: (_, row) => <OrderLinks orders={row.orders} fallbackOrderId={row.source_customer_order_id} />,
+        },
         {
             title: 'Кол',
             dataIndex: 'quantity',

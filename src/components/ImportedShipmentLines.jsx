@@ -12,6 +12,7 @@ import { CheckCircleOutlined, QrcodeOutlined, WarningOutlined } from '@ant-desig
 import api from '../api';
 import { searchAutopartsByOem } from '../api/autoparts';
 import { OpenProductButton } from './AutopartPopup';
+import { OrderLinks } from './OrderPopup';
 
 const { Text } = Typography;
 
@@ -163,6 +164,11 @@ const ImportedShipmentLines = ({ shipment, onChanged }) => {
                 </div>
             ),
         },
+        {
+            title: <Tooltip title="Заказы клиента по этой позиции; курсивом — подобраны по свежим заказам (2 дня, после выходных 4)"><span>Заказ</span></Tooltip>,
+            width: 112,
+            render: (_, row) => <OrderLinks orders={row.orders} fallbackOrderId={row.source_customer_order_id} />,
+        },
         { title: 'Кол', dataIndex: 'quantity', width: 46, align: 'right' },
         { title: 'Цена', dataIndex: 'price', width: 80, align: 'right', render: (v) => <span style={{ whiteSpace: 'nowrap' }}>{money(v)}</span> },
         {
@@ -213,7 +219,7 @@ const ImportedShipmentLines = ({ shipment, onChanged }) => {
                 className="compact-table"
                 summary={() => (
                     <Table.Summary.Row>
-                        <Table.Summary.Cell index={0} colSpan={3}><Text strong>Итого</Text></Table.Summary.Cell>
+                        <Table.Summary.Cell index={0} colSpan={4}><Text strong>Итого</Text></Table.Summary.Cell>
                         <Table.Summary.Cell index={1} align="right"><Text strong>{items.reduce((s, i) => s + i.quantity, 0)}</Text></Table.Summary.Cell>
                         <Table.Summary.Cell index={2} />
                         <Table.Summary.Cell index={3} align="right"><Text strong>{money(vatTotal)}</Text></Table.Summary.Cell>
