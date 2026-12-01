@@ -169,7 +169,22 @@ const ImportedShipmentLines = ({ shipment, onChanged }) => {
             width: 112,
             render: (_, row) => <OrderLinks orders={row.orders} fallbackOrderId={row.source_customer_order_id} />,
         },
-        { title: 'Кол', dataIndex: 'quantity', width: 46, align: 'right' },
+        {
+            title: 'Кол',
+            dataIndex: 'quantity',
+            width: 62,
+            align: 'right',
+            render: (v, row) => (
+                <div style={{ whiteSpace: 'nowrap' }}>
+                    {v}
+                    {row.shortage_quantity > 0 && (
+                        <Tooltip title={`Недостача при списании: ${row.shortage_quantity} шт.`}>
+                            <Tag color="red" style={{ margin: '0 0 0 4px', fontSize: 11 }}>−{row.shortage_quantity}</Tag>
+                        </Tooltip>
+                    )}
+                </div>
+            ),
+        },
         { title: 'Цена', dataIndex: 'price', width: 80, align: 'right', render: (v) => <span style={{ whiteSpace: 'nowrap' }}>{money(v)}</span> },
         {
             title: <Tooltip title="Сумма НДС в строке, под ней ставка"><span>НДС</span></Tooltip>,
@@ -206,8 +221,12 @@ const ImportedShipmentLines = ({ shipment, onChanged }) => {
                 type="info"
                 showIcon
                 style={{ marginBottom: 12 }}
-                message="Реализация загружена из УПД Диадока"
-                description="Остатки не затронуты, в 1С и ЭДО она повторно не отправляется. Связь со строкой номенклатуры проверяется по артикулу и названию: если название не совпало, строка попадает в «На сопоставление»."
+                message={shipment.stock_applied_at
+                    ? 'Реализация из УПД Диадока: остатки списаны'
+                    : 'Реализация загружена из УПД Диадока'}
+                description={shipment.stock_applied_at
+                    ? 'Остатки списаны по FIFO, резерв заказа снят. В ЭДО документ повторно не отправляется (УПД ушёл клиенту из прежней 1С), в УНФ уходит обычным обменом. Позиции, которых не хватило на складе, отмечены красной «−N» и попали в «Недостачу».'
+                    : 'Остатки не затронуты, в 1С и ЭДО она повторно не отправляется. Связь со строкой номенклатуры проверяется по артикулу и названию: если название не совпало, строка попадает в «На сопоставление».'}
             />
             <Table
                 size="small"

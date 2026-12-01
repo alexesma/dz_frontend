@@ -79,6 +79,7 @@ import StockMovementsPage from './components/StockMovementsPage';
 import MarkingCodesPage from './components/MarkingCodesPage';
 import ReservesPage from './components/ReservesPage';
 import ShipmentsPage from './components/ShipmentsPage';
+import ShipmentShortagesPage from './components/ShipmentShortagesPage';
 import ShipmentProfitReportPage from './components/ShipmentProfitReportPage';
 import ShipmentDetailPage from './components/ShipmentDetailPage';
 import ReturnsPage from './components/ReturnsPage';
@@ -249,6 +250,7 @@ const AppRoutes = () => (
         <Route path="/warehouse/marking" element={<RequireAuth><MarkingCodesPage /></RequireAuth>} />
         <Route path="/warehouse/reserves" element={<RequireAuth><ReservesPage /></RequireAuth>} />
         <Route path="/warehouse/shipments" element={<RequireAuth><ShipmentsPage /></RequireAuth>} />
+        <Route path="/warehouse/shipments/shortages" element={<RequireAuth><ShipmentShortagesPage /></RequireAuth>} />
         <Route path="/warehouse/profit-report" element={<RequireAuth><ShipmentProfitReportPage /></RequireAuth>} />
         <Route path="/warehouse/shipments/:id" element={<RequireAuth><ShipmentDetailPage /></RequireAuth>} />
         <Route path="/warehouse/returns" element={<RequireAuth><ReturnsPage /></RequireAuth>} />

@@ -644,6 +644,7 @@ const ShipmentsPage = ({ title = 'Накладные на отгрузку' }) =
                 <Col>
                     <Space>
                         <Button icon={<ReloadOutlined />} onClick={() => fetchData()}>Обновить</Button>
+                        <Button onClick={() => navigate('/warehouse/shipments/shortages')}>Недостача</Button>
                         <Button icon={<ExportOutlined />} onClick={handleExport1c}>Экспорт 1С</Button>
                         {selectedRows.length > 0 && (
                             <Button icon={<CheckCircleOutlined />} onClick={handleBulkSync}>
