@@ -881,9 +881,17 @@ const IncomingSupplierDocumentsPage = () => {
             title: 'Статус', key: 'status', width: 110,
             render: (_, row) => (
                 <Space direction="vertical" size={2}>
-                    {row.posted_at
-                        ? <Tag color="green">Проведен</Tag>
-                        : <Tag color="gold">Документ</Tag>}
+                    {row.is_technical
+                        ? (
+                            <Tooltip title="Приход под реализацию из УПД: товар ещё не оприходован настоящим поступлением. В УНФ не уходит, заменится настоящим автоматически.">
+                                <Tag color={row.replaced_at ? 'default' : 'purple'}>
+                                    {row.replaced_at ? 'Технический (заменён)' : 'Технический'}
+                                </Tag>
+                            </Tooltip>
+                        )
+                        : (row.posted_at
+                            ? <Tag color="green">Проведен</Tag>
+                            : <Tag color="gold">Документ</Tag>)}
                     {(row.items || []).some((item) => item.document_pending) && (
                         <Tag color="orange">DOC_PENDING</Tag>
                     )}
@@ -955,7 +963,7 @@ const IncomingSupplierDocumentsPage = () => {
                         onClick={() => handleOpenDetail(row.id)}>
                         Открыть
                     </Button>
-                    {row.posted_at ? (
+                    {row.is_technical ? null : row.posted_at ? (
                         <Button size="small" onClick={() => handleUnpost(row.id)}
                             loading={unpostingId === row.id}>
                             Распровести
@@ -973,7 +981,7 @@ const IncomingSupplierDocumentsPage = () => {
                     >
                         УПД на почту
                     </Button>
-                    {!row.posted_at && (
+                    {!row.posted_at && !row.is_technical && (
                         <Popconfirm
                             title="Удалить документ?"
                             okText="Удалить" okButtonProps={{ danger: true }}
