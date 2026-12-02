@@ -9,6 +9,18 @@ export const getOneCEnterpriseDataStatus = () =>
 export const getOneCEnterpriseAutoStatus = () =>
     api.get('/1c/enterprise-data/auto');
 
+export const getOneCOperatorIssues = (params) =>
+    api.get('/1c/enterprise-data/operator-issues', { params });
+
+export const previewOneCShipmentReapply = (period) =>
+    api.post('/inventory/shipments/import-stock/reapply/preview', period, { timeout: 180000 });
+
+export const applyOneCShipmentReapply = (period) =>
+    api.post('/inventory/shipments/import-stock/reapply', period, { timeout: 180000 });
+
+export const retryOneCShipmentShortage = (shipmentId) =>
+    api.post('/inventory/shipments/shortages/retry', null, { params: { shipment_id: shipmentId } });
+
 export const updateOneCEnterpriseAuto = (data) =>
     api.put('/1c/enterprise-data/auto', data);
 

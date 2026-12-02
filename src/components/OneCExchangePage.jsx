@@ -33,6 +33,7 @@ import dayjs from 'dayjs';
 import { Link } from 'react-router-dom';
 import DocumentNumberingCard from './DocumentNumberingCard';
 import OneCForeignDocuments from './OneCForeignDocuments';
+import OneCOperatorWorkspace from './OneCOperatorWorkspace';
 import UnfStockReconciliationCard from './UnfStockReconciliationCard';
 import {
     downloadOneCIncoming,
@@ -185,6 +186,23 @@ const OneCExchangePage = () => {
     useEffect(() => {
         void loadStatus();
     }, [loadStatus]);
+
+    useEffect(() => {
+        let active = true;
+        const timer = window.setInterval(async () => {
+            if (document.visibilityState !== 'visible') return;
+            try {
+                const { data } = await getOneCEnterpriseAutoStatus();
+                if (active) {
+                    setEnterpriseAutoStatus(data);
+                    setEnterpriseStatus(data.transport);
+                }
+            } catch {
+                // Manual refresh reports network errors without disturbing settings being edited.
+            }
+        }, 60000);
+        return () => { active = false; window.clearInterval(timer); };
+    }, []);
 
     const periodParams = () => ({
         date_from: period?.[0]
@@ -456,10 +474,16 @@ const OneCExchangePage = () => {
             key: 'enterprise',
             width: 210,
             render: (_, row) => {
+                const waiting = enterpriseAutoStatus?.health?.production_waiting?.find(
+                    (item) => item.event_id === row.id
+                );
                 if (row.ed_last_error) {
                     return <Tooltip title={row.ed_last_error}><Tag color="red">Ошибка подготовки</Tag></Tooltip>;
                 }
-                if (row.ed_unf_received_at) {
+                if (waiting) {
+                    return <Tooltip title={waiting.reason}><Tag color="gold">Ждёт выпуска</Tag></Tooltip>;
+                }
+                if (row.ed_unf_received_at && typeof row.ed_unf_posted === 'boolean') {
                     const expectedPosted = row.event_type === 'posted';
                     const stateMatches = row.ed_unf_posted === expectedPosted;
                     return (
@@ -472,12 +496,12 @@ const OneCExchangePage = () => {
                     );
                 }
                 if (row.ed_transport_confirmed_at) {
-                    return <Tooltip title="УНФ прочитала сообщение; проведение документа этим не подтверждено"><Tag color="cyan">Прочитано №{row.ed_message_no}</Tag></Tooltip>;
+                    return <Tooltip title="УНФ прочитала сообщение, ждём учётного статуса"><Tag color="cyan">Ждёт проведения №{row.ed_message_no}</Tag></Tooltip>;
                 }
                 if (row.ed_message_no) {
                     return <Tag color="blue">Ждёт чтения №{row.ed_message_no}</Tag>;
                 }
-                return <Text type="secondary">Не отправлено</Text>;
+                return <Text type="secondary">Подготовлено к отправке</Text>;
             },
         },
         {
@@ -692,7 +716,7 @@ const OneCExchangePage = () => {
                 <Card title="1С:Управление нашей фирмой — EnterpriseData">
                     {enterpriseAutoStatus?.health?.stalled && (
                         <Alert showIcon type="error" style={{ marginBottom: 12 }}
-                            message={`Обмен с УНФ стоит дольше ${enterpriseAutoStatus.health.stall_minutes} мин.`}
+                            message={`Есть задержки обмена с УНФ от ${enterpriseAutoStatus.health.stall_minutes} мин.`}
                             description={(
                                 <Space direction="vertical" size={2}>
                                     {enterpriseAutoStatus.health.reasons.map((reason) => (
@@ -723,6 +747,11 @@ const OneCExchangePage = () => {
                             { key: 'confirmed', label: 'УНФ подтвердила наше сообщение №', children: enterpriseStatus?.peer_confirmed_our_no ?? '—' },
                             { key: 'pending', label: 'Ожидает чтения УНФ', children: enterpriseStatus?.pending_body && enterpriseStatus.pending_body.message_no > (enterpriseStatus.peer_confirmed_our_no || 0) ? `Сообщение №${enterpriseStatus.pending_body.message_no}: ${enterpriseStatus.pending_body.description}` : 'Нет' },
                             { key: 'lastBody', label: 'Последний документ, прочитанный УНФ', children: enterpriseStatus?.last_confirmed_body ? `Сообщение №${enterpriseStatus.last_confirmed_body.message_no}: ${enterpriseStatus.last_confirmed_body.description}` : '—' },
+                            { key: 'peerActivity', label: 'Последний ответ УНФ', children: enterpriseAutoStatus?.health?.last_peer_activity_at ? dayjs(enterpriseAutoStatus.health.last_peer_activity_at).format('DD.MM.YYYY HH:mm:ss') : 'Ответ пока не зарегистрирован' },
+                            { key: 'lastAck', label: 'Последнее подтверждение чтения', children: enterpriseAutoStatus?.health?.last_transport_confirmed_at ? dayjs(enterpriseAutoStatus.health.last_transport_confirmed_at).format('DD.MM.YYYY HH:mm:ss') : '—' },
+                            { key: 'oldestPackage', label: 'Возраст старейшего ожидающего пакета', children: enterpriseAutoStatus?.health?.oldest_package_minutes == null ? '—' : `${enterpriseAutoStatus.health.oldest_package_minutes} мин.` },
+                            { key: 'postingWait', label: 'Прочитаны, ждут подтверждения проведения', children: enterpriseAutoStatus?.health?.awaiting_posting_count ?? '—' },
+                            { key: 'expectedInterval', label: 'Ожидаемый интервал запуска УНФ', children: enterpriseAutoStatus?.health?.expected_interval_minutes == null ? '—' : `${enterpriseAutoStatus.health.expected_interval_minutes} мин.` },
                             { key: 'sending', label: 'Согласованы типы на отправку', children: (enterpriseStatus?.negotiated_sending || []).join(', ') || 'Пока нет подтверждения узла' },
                             { key: 'corrections', label: 'УНФ принимает корректировки через FTP', children: enterpriseStatus?.peer_receives_corrections === true ? 'Да' : enterpriseStatus?.peer_receives_corrections === false ? 'Нет' : 'Неизвестно' },
                         ]} />
@@ -794,10 +823,23 @@ const OneCExchangePage = () => {
                             description="УНФ не объявила приём оприходования, поэтому передача складских документов отключена." />
                     )}
                     {enterpriseStatus && stockWriteOffSupported
-                        && !enterpriseStatus?.negotiated_sending?.includes('Документ.СписаниеТоваров') && (
+                        && !enterpriseStatus?.negotiated_sending?.includes('Документ.СписаниеЗапасов') && (
                         <Alert showIcon type="info" style={{ marginTop: 12 }}
                             message="Списания УНФ не принимает"
                             description="Оприходования (в том числе начальные остатки) передаются; складские списания будут остановлены с ошибкой." />
+                    )}
+                    {!!enterpriseAutoStatus?.health?.production_waiting?.length && (
+                        <Alert showIcon type="warning" style={{ marginTop: 12 }}
+                            message="Документы выпуска ждут подтверждения проведения"
+                            description={(
+                                <Space direction="vertical" size={2}>
+                                    {enterpriseAutoStatus.health.production_waiting.slice(0, 5).map((item) => (
+                                        <Text key={`${item.event_id}:${item.reason}`}>
+                                            Событие №{item.event_id} · {item.reason}
+                                        </Text>
+                                    ))}
+                                </Space>
+                            )} />
                     )}
                     {dispatchResult && (
                         <Alert showIcon style={{ marginTop: 12 }}
@@ -861,6 +903,7 @@ const OneCExchangePage = () => {
 
                 <UnfStockReconciliationCard />
 
+                <OneCOperatorWorkspace onApplied={loadStatus} />
                 <Card title="Перенос истории в УНФ">
                     <Space wrap>
                         <Button loading={historyLoading} onClick={handleHistoryAudit}>Проверить историю</Button>
