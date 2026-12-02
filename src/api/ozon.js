@@ -29,3 +29,14 @@ export const getOzonPayoutCandidates = (period, index, payerInn) =>
 
 export const getOzonCarriageDocument = (key) =>
     api.get(`/ozon/carriages/${encodeURIComponent(key)}/document`, { responseType: 'blob' });
+
+export const findOzonTypes = (q) => api.get('/ozon/catalog/types', { params: { q } });
+export const getOzonAttributes = (categoryId, typeId) =>
+    api.get('/ozon/catalog/attributes', { params: { category_id: categoryId, type_id: typeId } });
+export const getOzonAttributeValues = (categoryId, typeId, attributeId, q) =>
+    api.get('/ozon/catalog/values', {
+        params: { category_id: categoryId, type_id: typeId, attribute_id: attributeId, q },
+    });
+export const getOzonProductDraft = (autopartId) => api.get(`/ozon/products/draft/${autopartId}`);
+export const createOzonProduct = (data) => api.post('/ozon/products/create', data);
+export const getOzonImportStatus = (taskId) => api.get(`/ozon/products/import/${taskId}`);

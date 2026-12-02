@@ -4,6 +4,7 @@ import {
     Select, Space, Table, Tabs, Tag, Typography, message,
 } from 'antd';
 import dayjs from 'dayjs';
+import OzonProductCreate from './OzonProductCreate';
 import { OzonWorkflowActions, OzonWorkflowDialog } from './OzonWorkflow';
 import {
     autoMapOzonOffers, changeOzonStock, checkOzonAccess, getOzonFinance, getOzonRecords, getOzonStatus, syncOzonRecords,
@@ -252,6 +253,7 @@ export default function OzonSellerPage() {
     const [offer, setOffer] = useState(null);
     const [photos, setPhotos] = useState([]);
     const [mapping, setMapping] = useState(false);
+    const [creating, setCreating] = useState(false);
     const [workflowSelection, setWorkflowSelection] = useState(null);
     const refresh = () => setRevision((value) => value + 1);
     const configured = configuration?.configured;
@@ -414,6 +416,7 @@ export default function OzonSellerPage() {
                     style={{ minWidth: 170 }}
                     options={Object.entries(STATUS).slice(0, 5).map(([value, label]) => ({ value, label }))}
                     onChange={(value) => { setStatusFilter(value || ''); setPage(1); }} />}
+                {dataset === 'products' && <Button onClick={() => setCreating(true)}>Создать товар в Ozon</Button>}
                 {dataset === 'products' && <Button loading={mapping} onClick={autoMap}>Сопоставить автоматически</Button>}
                 {['stock', 'carriages'].includes(dataset) && <Button onClick={() => setRevision((value) => value + 1)}>Обновить</Button>}
             </Space>
@@ -439,6 +442,8 @@ export default function OzonSellerPage() {
             items={photos}
             preview={{ visible: photos.length > 0, onVisibleChange: (visible) => { if (!visible) setPhotos([]); } }}
         />
+        {creating && <OzonProductCreate writesEnabled={configuration?.product_writes}
+            onClose={() => setCreating(false)} />}
         {offer && <StockDialog offer={offer} onClose={() => setOffer(null)}
             onSaved={() => { setOffer(null); changeTab('stock'); }} />}
     </Card>;
