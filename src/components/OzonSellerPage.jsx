@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
-    Alert, Button, Card, DatePicker, Form, Input, InputNumber, Modal,
+    Alert, Button, Card, DatePicker, Form, Image, Input, InputNumber, Modal,
     Select, Space, Table, Tabs, Tag, Typography, message,
 } from 'antd';
 import dayjs from 'dayjs';
 import { OzonWorkflowActions, OzonWorkflowDialog } from './OzonWorkflow';
 import {
-    changeOzonStock, checkOzonAccess, getOzonFinance, getOzonRecords, getOzonStatus, syncOzonRecords,
+    autoMapOzonOffers, changeOzonStock, checkOzonAccess, getOzonFinance, getOzonRecords, getOzonStatus, syncOzonRecords,
 } from '../api/ozon';
 
 const PAGE_SIZE = 25;
@@ -37,25 +37,30 @@ const STATUS = {
     submitted: 'Подтверждение отправлено',
 };
 const formatTime = (value) => value && dayjs(value).format('DD.MM.YYYY HH:mm');
-const issue = (error) => typeof error.response?.data?.detail === 'string'
-    ? error.response.data.detail
-    : 'Не удалось выполнить запрос. Проверьте соединение и повторите.';
+const issue = (error) => {
+    if (typeof error.response?.data?.detail === 'string') return error.response.data.detail;
+    const status = error.response?.status;
+    return status
+        ? `Сервер ответил ошибкой ${status}. Повторите позже или сократите период.`
+        : 'Не удалось выполнить запрос. Проверьте соединение и повторите.';
+};
 
-function PostingProducts({ products }) {
-    return <Table
-        size="small"
-        rowKey={(row) => row.offer_id || String(row.sku)}
-        dataSource={products}
-        pagination={false}
-        columns={[
-            { title: 'Артикул', dataIndex: 'offer_id' },
-            { title: 'SKU', dataIndex: 'sku' },
-            { title: 'Товар', dataIndex: 'name' },
-            { title: 'Количество', dataIndex: 'quantity' },
-            { title: 'Цена', dataIndex: 'price' },
-            { title: 'Валюта', dataIndex: 'currency_code' },
-        ]}
-    />;
+function PostingProducts({ products, offers, onPhotos }) {
+    return <div className="ozon-products">
+        {(products || []).map((product, index) => {
+            const mapped = offers?.[product.offer_id];
+            return <div key={`${product.offer_id}-${index}`} style={{ whiteSpace: 'nowrap' }}>
+                <b>{product.offer_id}</b>
+                {mapped && <Tag color="blue" style={{ marginLeft: 6 }}>{mapped.brand} {mapped.oem}</Tag>}
+                {' · '}{product.name}
+                {' · '}{product.quantity} шт.
+                {product.price != null && <> · {product.price} {product.currency_code}</>}
+                {product.images?.length > 0 && <>
+                    {' · '}<a onClick={() => onPhotos(product.images)}>Фото ({product.images.length})</a>
+                </>}
+            </div>;
+        })}
+    </div>;
 }
 
 function formatMoney(value) {
@@ -158,7 +163,7 @@ function StockDialog({ offer, onClose, onSaved }) {
     </Modal>;
 }
 
-function columnsFor(dataset, canWrite, setOffer) {
+function columnsFor(dataset, canWrite, setOffer, offers, onPhotos) {
     const id = { title: 'Номер', dataIndex: 'id' };
     const status = { title: 'Статус', dataIndex: 'status', render: (value) => value ? <Tag>{STATUS[value] || value}</Tag> : '—' };
     const synced = { title: 'Обновлено', dataIndex: 'synced_at', render: formatTime };
@@ -166,6 +171,8 @@ function columnsFor(dataset, canWrite, setOffer) {
         { ...id, title: 'Отправление' },
         { title: 'Заказ', dataIndex: ['data', 'order_number'] },
         status,
+        { title: 'Товары', render: (_, { data }) => <PostingProducts
+            products={data.products} offers={offers} onPhotos={onPhotos} /> },
         { title: 'Создано', render: (_, { data }) => formatTime(data.in_process_at || data.created_at) },
         { title: 'Отгрузка', dataIndex: ['data', 'shipment_date'], render: formatTime },
         synced,
@@ -187,6 +194,9 @@ function columnsFor(dataset, canWrite, setOffer) {
     ];
     if (dataset === 'products') return [
         { ...id, title: 'Артикул Ozon' }, { title: 'ID товара', dataIndex: ['data', 'product_id'] },
+        { title: 'Номенклатура DragonZap', render: (_, row) => row.workflow?.autopart_id
+            ? <Tag color="green">№ {row.workflow.autopart_id}</Tag>
+            : <Tag color="orange">Не сопоставлено</Tag> },
         { title: 'Остатки по схемам', render: (_, { data }) => data.stocks.map((stock, index) => (
             <div key={index}>{stock.type || stock.source || 'Схема'} · {stock.present ?? '—'} в наличии, {stock.reserved ?? '—'} в резерве</div>
         )) },
@@ -240,6 +250,8 @@ export default function OzonSellerPage() {
     const [syncing, setSyncing] = useState(false);
     const [checking, setChecking] = useState(false);
     const [offer, setOffer] = useState(null);
+    const [photos, setPhotos] = useState([]);
+    const [mapping, setMapping] = useState(false);
     const [workflowSelection, setWorkflowSelection] = useState(null);
     const refresh = () => setRevision((value) => value + 1);
     const configured = configuration?.configured;
@@ -280,13 +292,34 @@ export default function OzonSellerPage() {
                 date_from: period[0].format('YYYY-MM-DD'), date_to: period[1].format('YYYY-MM-DD'),
             } : {};
             const { data } = await syncOzonRecords(dataset, dates);
-            message.success(`Загружено записей: ${data.count}.`);
+            const offers = data.offers;
+            message.success(`Загружено записей: ${data.count}.${offers
+                ? ` Сопоставлено с номенклатурой: ${offers.mapped}, не найдено: ${offers.unmatched.length}.`
+                : ''}`);
             setPage(1);
             setRevision((value) => value + 1);
         } catch (err) {
             message.error(issue(err));
         } finally {
             setSyncing(false);
+        }
+    }
+
+    async function autoMap() {
+        setMapping(true);
+        try {
+            const { data } = await autoMapOzonOffers();
+            const rest = data.unmatched.length;
+            message.success(`Сопоставлено: ${data.mapped}.${rest ? ` Не найдено: ${rest}.` : ''}`);
+            if (rest) Modal.info({
+                title: 'Не удалось сопоставить автоматически',
+                content: <div style={{ maxHeight: 320, overflow: 'auto' }}>{data.unmatched.join(', ')}</div>,
+            });
+            refresh();
+        } catch (err) {
+            message.error(issue(err));
+        } finally {
+            setMapping(false);
         }
     }
 
@@ -320,7 +353,6 @@ export default function OzonSellerPage() {
         });
     }
     let expandable;
-    if (order) expandable = { expandedRowRender: ({ data }) => <PostingProducts products={data.products} /> };
     if (dataset === 'cash-flow') expandable = {
         rowExpandable: (row) => row.data.payments?.length > 0 || Object.keys(row.workflow || {}).length > 0,
         expandedRowRender: (row) => <Space direction="vertical">
@@ -382,6 +414,7 @@ export default function OzonSellerPage() {
                     style={{ minWidth: 170 }}
                     options={Object.entries(STATUS).slice(0, 5).map(([value, label]) => ({ value, label }))}
                     onChange={(value) => { setStatusFilter(value || ''); setPage(1); }} />}
+                {dataset === 'products' && <Button loading={mapping} onClick={autoMap}>Сопоставить автоматически</Button>}
                 {['stock', 'carriages'].includes(dataset) && <Button onClick={() => setRevision((value) => value + 1)}>Обновить</Button>}
             </Space>
             {dataset === 'finance' && <Typography.Paragraph type="secondary">
@@ -391,7 +424,7 @@ export default function OzonSellerPage() {
                 rowKey="id"
                 loading={loading}
                 dataSource={result.items}
-                columns={[...columnsFor(dataset, configuration.stock_writes, setOffer), ...actions]}
+                columns={[...columnsFor(dataset, configuration.stock_writes, setOffer, result.offers, setPhotos), ...actions]}
                 expandable={expandable}
                 scroll={{ x: 'max-content' }}
                 pagination={{
@@ -402,6 +435,10 @@ export default function OzonSellerPage() {
         </>}
         {workflowSelection && <OzonWorkflowDialog
             selection={workflowSelection} onClose={() => setWorkflowSelection(null)} refresh={refresh} />}
+        <Image.PreviewGroup
+            items={photos}
+            preview={{ visible: photos.length > 0, onVisibleChange: (visible) => { if (!visible) setPhotos([]); } }}
+        />
         {offer && <StockDialog offer={offer} onClose={() => setOffer(null)}
             onSaved={() => { setOffer(null); changeTab('stock'); }} />}
     </Card>;

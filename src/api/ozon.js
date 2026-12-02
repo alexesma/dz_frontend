@@ -8,6 +8,7 @@ export const syncOzonRecords = (dataset, period) =>
 export const getOzonFinance = (day) => api.get(`/ozon/finance/${day}`);
 export const changeOzonStock = (data) => api.post('/ozon/stock', data);
 
+export const autoMapOzonOffers = (data = {}) => api.post('/ozon/offers-auto-map', data);
 export const getOzonSetup = (q) => api.get('/ozon/setup', { params: { q } });
 export const mapOzonOffer = (offer, data) => api.put(`/ozon/offers/${encodeURIComponent(offer)}`, data);
 export const ozonPostingAction = (number, action, data) =>
