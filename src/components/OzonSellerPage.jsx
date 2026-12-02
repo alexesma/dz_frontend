@@ -55,7 +55,7 @@ function PostingProducts({ products, offers, onPhotos }) {
                 {mapped && <Tag color="blue" style={{ marginLeft: 6 }}>{mapped.brand} {mapped.oem}</Tag>}
                 {' · '}{product.name}
                 {' · '}{product.quantity} шт.
-                {product.price != null && <> · {product.price} {product.currency_code}</>}
+                {product.price != null && <> · {formatMoney(product.price)}{typeof product.price !== 'object' && product.currency_code ? ` ${product.currency_code}` : ''}</>}
                 {product.images?.length > 0 && <>
                     {' · '}<a onClick={() => onPhotos(product.images)}>Фото ({product.images.length})</a>
                 </>}
@@ -66,7 +66,7 @@ function PostingProducts({ products, offers, onPhotos }) {
 
 function formatMoney(value) {
     if (value == null) return '—';
-    if (typeof value !== 'object') return value;
+    if (typeof value !== 'object') return String(value);
     return [value.amount, value.currency_code || value.currency].filter((part) => part != null).join(' ');
 }
 
