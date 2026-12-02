@@ -4,6 +4,7 @@ import {
     Select, Space, Table, Tabs, Tag, Typography, message,
 } from 'antd';
 import dayjs from 'dayjs';
+import OzonKitDialog from './OzonKitDialog';
 import OzonProductCard from './OzonProductCard';
 import OzonProductCreate from './OzonProductCreate';
 import { OzonWorkflowActions, OzonWorkflowDialog } from './OzonWorkflow';
@@ -477,7 +478,9 @@ export default function OzonSellerPage() {
                 }}
             />
         </>}
-        {workflowSelection && <OzonWorkflowDialog
+        {workflowSelection?.type === 'kit' && <OzonKitDialog
+            row={workflowSelection.row} onClose={() => setWorkflowSelection(null)} refresh={refresh} />}
+        {workflowSelection && workflowSelection.type !== 'kit' && <OzonWorkflowDialog
             selection={workflowSelection} onClose={() => setWorkflowSelection(null)} refresh={refresh} />}
         <Image.PreviewGroup
             items={photos}

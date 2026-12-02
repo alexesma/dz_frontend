@@ -26,7 +26,14 @@ export default function OzonProductCard({ row, onClose }) {
                     {stock.type || stock.source || 'Схема'}: {stock.present ?? '—'} в наличии, {stock.reserved ?? '—'} в резерве
                 </div>)}
             </Descriptions.Item>
-            {workflow && <Descriptions.Item label="НДС">{workflow.vat_rate}%</Descriptions.Item>}
+            {workflow && <Descriptions.Item label="НДС">
+                {Number(workflow.vat_rate) === 0 ? 'без НДС' : `${workflow.vat_rate}%`}
+            </Descriptions.Item>}
+            {workflow?.kit?.length > 0 && <Descriptions.Item label="Состав комплекта" span={2}>
+                {workflow.kit.map((part) => <div key={part.id}>
+                    {part.brand} {part.oem} · {part.name} — {part.quantity} шт.
+                </div>)}
+            </Descriptions.Item>}
             {workflow?.published_stock != null && <Descriptions.Item label="Передано в Ozon">{workflow.published_stock}</Descriptions.Item>}
         </Descriptions>
         <div style={{ height: 16 }} />

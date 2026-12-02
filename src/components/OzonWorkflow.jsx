@@ -48,6 +48,10 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
         <Button onClick={() => edit({ type: 'map', row })}>
             {workflow ? 'Изменить привязку' : 'Сопоставить'}
         </Button>
+        {String(row.id).toUpperCase().endsWith('KIT') && <Button type="link" style={{ padding: 0, height: 'auto' }}
+            onClick={() => edit({ type: 'kit', row })}>
+            {workflow?.kit?.length ? 'Состав комплекта' : 'Создать комплект из Ozon'}
+        </Button>}
         {workflow?.stock_error && <Tag color="orange">{workflow.stock_error}</Tag>}
         {workflow?.published_stock != null && <Tag>Передано в Ozon: {workflow.published_stock}</Tag>}
     </Space>;

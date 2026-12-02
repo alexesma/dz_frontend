@@ -43,3 +43,6 @@ export const getOzonImportStatus = (taskId) => api.get(`/ozon/products/import/${
 
 export const getOzonOfferSuggestions = (offerId) =>
     api.get('/ozon/offer-suggestions', { params: { offer_id: offerId } });
+
+export const createOzonOfferCard = (data) => api.post('/ozon/offer-cards', data, { timeout: 60000 });
+export const saveOzonKit = (autopartId, data) => api.put(`/ozon/kits/${autopartId}`, data);
