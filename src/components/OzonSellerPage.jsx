@@ -47,22 +47,47 @@ const issue = (error) => {
 };
 
 function PostingProducts({ products, offers, onPhotos }) {
-    return <div className="ozon-products">
+    return <div className="ozon-lines">
         {(products || []).map((product, index) => {
             const mapped = offers?.[product.offer_id];
-            return <div key={`${product.offer_id}-${index}`} style={{ whiteSpace: 'nowrap' }}>
-                <b>{product.offer_id}</b>
-                {mapped && <Tag color="blue" style={{ marginLeft: 6 }}>{mapped.brand} {mapped.oem}</Tag>}
-                {' · '}{product.name}
-                {' · '}{product.quantity} шт.
-                {product.price != null && <> · {formatMoney(product.price)}{typeof product.price !== 'object' && product.currency_code ? ` ${product.currency_code}` : ''}</>}
-                {product.images?.length > 0 && <>
-                    {' · '}<a onClick={() => onPhotos(product.images)}>Фото ({product.images.length})</a>
-                </>}
+            const price = product.price == null ? null : formatMoney(product.price)
+                + (typeof product.price !== 'object' && product.currency_code ? ` ${product.currency_code}` : '');
+            return <div key={`${product.offer_id}-${index}`} className="ozon-product">
+                <div className="ozon-line">
+                    <b>{product.offer_id}</b>
+                    {mapped && <Tag color="blue" style={{ marginLeft: 6, marginInlineEnd: 0 }}>{mapped.brand} {mapped.oem}</Tag>}
+                </div>
+                <div className="ozon-line ozon-muted" title={product.name}>
+                    {product.name} · {product.quantity} шт.{price && ` · ${price}`}
+                    {product.images?.length > 0 && <>{' · '}<a onClick={() => onPhotos(product.images)}>Фото ({product.images.length})</a></>}
+                </div>
             </div>;
         })}
     </div>;
 }
+
+function Moment({ value }) {
+    if (!value) return '—';
+    const moment = dayjs(value);
+    return <span className="ozon-lines">
+        <span className="ozon-line">{moment.format('DD.MM.YYYY')}</span>
+        <span className="ozon-line ozon-muted">{moment.format('HH:mm')}</span>
+    </span>;
+}
+
+const amount = (value) => {
+    if (value == null || value === '') return '—';
+    const number = Number(value);
+    return Number.isFinite(number)
+        ? number.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : String(value);
+};
+const WIDTHS = {
+    'Отправление': 150, 'Заказ': 120, 'Статус': 140, 'Создано': 100, 'Отгрузка': 100, 'Обновлено': 100,
+    'DragonZap': 210, 'Автообработка': 120, 'Перевозка Ozon': 120, 'Отправлений': 100,
+    'Дата и метод доставки': 220, 'Количество': 90, 'Артикул Ozon': 220, 'ID товара': 110,
+    'Склад': 110, 'Номер': 120, 'Период с': 100, 'Период по': 100, 'Валюта': 70,
+};
 
 function formatMoney(value) {
     if (value == null) return '—';
@@ -167,15 +192,15 @@ function StockDialog({ offer, onClose, onSaved }) {
 function columnsFor(dataset, canWrite, setOffer, offers, onPhotos) {
     const id = { title: 'Номер', dataIndex: 'id' };
     const status = { title: 'Статус', dataIndex: 'status', render: (value) => value ? <Tag>{STATUS[value] || value}</Tag> : '—' };
-    const synced = { title: 'Обновлено', dataIndex: 'synced_at', render: formatTime };
+    const synced = { title: 'Обновлено', dataIndex: 'synced_at', render: (value) => <Moment value={value} /> };
     if (dataset === 'fbs' || dataset === 'fbo') return [
         { ...id, title: 'Отправление' },
         { title: 'Заказ', dataIndex: ['data', 'order_number'] },
         status,
         { title: 'Товары', render: (_, { data }) => <PostingProducts
             products={data.products} offers={offers} onPhotos={onPhotos} /> },
-        { title: 'Создано', render: (_, { data }) => formatTime(data.in_process_at || data.created_at) },
-        { title: 'Отгрузка', dataIndex: ['data', 'shipment_date'], render: formatTime },
+        { title: 'Создано', render: (_, { data }) => <Moment value={data.in_process_at || data.created_at} /> },
+        { title: 'Отгрузка', dataIndex: ['data', 'shipment_date'], render: (value) => <Moment value={value} /> },
         synced,
     ];
     if (dataset === 'carriages') return [
@@ -213,15 +238,15 @@ function columnsFor(dataset, canWrite, setOffer, offers, onPhotos) {
         { title: 'Период с', dataIndex: ['data', 'date_from'], render: (value) => value && dayjs(value).format('DD.MM.YYYY') },
         { title: 'Период по', dataIndex: ['data', 'date_to'], render: (value) => value && dayjs(value).format('DD.MM.YYYY') },
         { title: 'Валюта', dataIndex: ['data', 'currency_code'] },
-        { title: 'Заказы', dataIndex: ['data', 'orders_amount'] },
-        { title: 'Возвраты', dataIndex: ['data', 'returns_amount'] },
-        { title: 'Комиссия', dataIndex: ['data', 'commission_amount'] },
-        { title: 'Логистика', dataIndex: ['data', 'item_delivery_and_return_amount'] },
-        { title: 'Услуги', dataIndex: ['data', 'services_amount'] },
-        { title: 'Выплаты', render: (_, { data }) => data.payments?.length
-            ? data.payments.map((entry) => formatMoney({ amount: entry.payment, currency: entry.currency_code })).join(', ')
+        { title: 'Заказы', dataIndex: ['data', 'orders_amount'], align: 'right', render: amount },
+        { title: 'Возвраты', dataIndex: ['data', 'returns_amount'], align: 'right', render: amount },
+        { title: 'Комиссия', dataIndex: ['data', 'commission_amount'], align: 'right', render: amount },
+        { title: 'Логистика', dataIndex: ['data', 'item_delivery_and_return_amount'], align: 'right', render: amount },
+        { title: 'Услуги', dataIndex: ['data', 'services_amount'], align: 'right', render: amount },
+        { title: 'Выплаты', align: 'right', render: (_, { data }) => data.payments?.length
+            ? data.payments.map((entry) => `${amount(entry.payment)} ${entry.currency_code || ''}`).join(', ')
             : '—' },
-        { title: 'Конечный баланс', dataIndex: ['data', 'end_balance_amount'] },
+        { title: 'Конечный баланс', dataIndex: ['data', 'end_balance_amount'], align: 'right', render: amount },
         synced,
     ];
     if (dataset === 'finance') return [
@@ -427,9 +452,12 @@ export default function OzonSellerPage() {
                 rowKey="id"
                 loading={loading}
                 dataSource={result.items}
-                columns={[...columnsFor(dataset, configuration.stock_writes, setOffer, result.offers, setPhotos), ...actions]}
+                className="ozon-table"
+                size="small"
+                tableLayout="fixed"
+                columns={[...columnsFor(dataset, configuration.stock_writes, setOffer, result.offers, setPhotos), ...actions]
+                    .map((column) => ({ width: WIDTHS[column.title], ...column }))}
                 expandable={expandable}
-                scroll={{ x: 'max-content' }}
                 pagination={{
                     current: page, total: result.total, pageSize: PAGE_SIZE,
                     showSizeChanger: false, onChange: setPage,

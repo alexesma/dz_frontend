@@ -44,7 +44,7 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
             setRunning('');
         }
     };
-    if (dataset === 'products') return <Space direction="vertical" size={0}>
+    if (dataset === 'products') return <Space direction="vertical" size={0} className="ozon-actions">
         <Button onClick={() => edit({ type: 'map', row })}>
             {workflow ? `Номенклатура #${workflow.autopart_id} · НДС ${workflow.vat_rate}%` : 'Сопоставить'}
         </Button>
@@ -72,7 +72,7 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
     const handedOff = workflow.state === 'handoff';
     const cancelled = workflow.state === 'cancelled';
     const labelAvailable = shipment && !workflow.split && ['awaiting_deliver', 'acceptance_in_progress', 'delivering', 'delivered'].includes(row.status);
-    return <Space wrap>
+    return <Space direction="vertical" size={4} align="start" className="ozon-actions">
         {row.status === 'awaiting_packaging' && ['pending', 'marks_pending'].includes(workflow.state) && <Button
             loading={running === 'reopen'}
             onClick={() => run('reopen', () => ozonPostingAction(row.id, 'reopen'), 'Черновик открыт для исправлений.')}
