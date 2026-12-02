@@ -298,27 +298,34 @@ const AppRoutes = () => (
 
 const isEmbedded = () => new URLSearchParams(window.location.search).get('embedded') === '1';
 
+const AUTH_PATHS = ['/login', '/register'];
+
+const Shell = () => {
+    const { pathname } = useLocation();
+    if (isEmbedded()) return <div className="app-embedded"><AppRoutes /></div>;
+    if (AUTH_PATHS.includes(pathname)) return <><AppRoutes /><WinterTheme /></>;
+    return (
+        <Layout className="app-shell">
+            <Sidebar />
+            <Layout className="app-main-layout">
+                <Content className="app-content">
+                    <div className="app-content-inner">
+                        <AppRoutes />
+                    </div>
+                </Content>
+            </Layout>
+            <NotificationCenter />
+            <WinterTheme />
+        </Layout>
+    );
+};
+
 const App = () => (
     <AuthProvider>
         <AppErrorBoundary>
             <Router>
                 <ScrollToTop />
-                {isEmbedded() ? (
-                    <div className="app-embedded"><AppRoutes /></div>
-                ) : (
-                <Layout className="app-shell">
-                    <Sidebar />
-                    <Layout className="app-main-layout">
-                        <Content className="app-content">
-                            <div className="app-content-inner">
-                                <AppRoutes />
-                            </div>
-                        </Content>
-                    </Layout>
-                    <NotificationCenter />
-                    <WinterTheme />
-                </Layout>
-                )}
+                <Shell />
             </Router>
         </AppErrorBoundary>
     </AuthProvider>

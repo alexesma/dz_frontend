@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Button, Card, Form, Input, Modal, message, Typography } from 'antd';
+import { Button, Form, Input, Modal, message, Typography } from 'antd';
 import { useNavigate, Link } from 'react-router-dom';
+import AuthShell from './AuthShell';
 import useAuth from '../context/useAuth';
 
 const { Title, Text } = Typography;
@@ -27,9 +28,8 @@ const LoginPage = () => {
     };
 
     return (
-        <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 80 }}>
-            <Card style={{ width: 380 }}>
-                <Title level={3}>Вход</Title>
+        <AuthShell title="Вход">
+            <>
                 <Form
                     form={form}
                     layout="vertical"
@@ -76,8 +76,8 @@ const LoginPage = () => {
                     <Text>Нет аккаунта? </Text>
                     <Link to="/register">Зарегистрироваться</Link>
                 </div>
-            </Card>
-        </div>
+            </>
+        </AuthShell>
     );
 };
 
