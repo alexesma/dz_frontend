@@ -5,6 +5,7 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import OzonKitDialog from './OzonKitDialog';
+import OzonLegalEntityDialog from './OzonLegalEntityDialog';
 import OzonProductCard from './OzonProductCard';
 import OzonProductCreate from './OzonProductCreate';
 import { OzonWorkflowActions, OzonWorkflowDialog } from './OzonWorkflow';
@@ -289,6 +290,7 @@ export default function OzonSellerPage() {
     const [mapping, setMapping] = useState(false);
     const [creating, setCreating] = useState(false);
     const [card, setCard] = useState(null);
+    const [entityOpen, setEntityOpen] = useState(false);
     const [workflowSelection, setWorkflowSelection] = useState(null);
     const refresh = () => setRevision((value) => value + 1);
     const configured = configuration?.configured;
@@ -418,7 +420,10 @@ export default function OzonSellerPage() {
     return <Card
         title="Ozon Seller"
         loading={!configuration && !error}
-        extra={configured && <Button loading={checking} onClick={check}>Проверить подключение</Button>}
+        extra={configured && <Space>
+            <Button onClick={() => setEntityOpen(true)}>Юрлицо Ozon</Button>
+            <Button loading={checking} onClick={check}>Проверить подключение</Button>
+        </Space>}
     >
         {error && <Alert showIcon type="error" message={error} style={{ marginBottom: 16 }} />}
         {configuration && !configured && <Alert showIcon type="info" message="Подключите Ozon Seller"
@@ -486,6 +491,7 @@ export default function OzonSellerPage() {
             items={photos}
             preview={{ visible: photos.length > 0, onVisibleChange: (visible) => { if (!visible) setPhotos([]); } }}
         />
+        {entityOpen && <OzonLegalEntityDialog onClose={() => setEntityOpen(false)} />}
         {card && <OzonProductCard row={card} onClose={() => setCard(null)} />}
         {creating && <OzonProductCreate writesEnabled={configuration?.product_writes}
             onClose={() => setCreating(false)} />}

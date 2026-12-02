@@ -46,3 +46,6 @@ export const getOzonOfferSuggestions = (offerId) =>
 
 export const createOzonOfferCard = (data) => api.post('/ozon/offer-cards', data, { timeout: 60000 });
 export const saveOzonKit = (autopartId, data) => api.put(`/ozon/kits/${autopartId}`, data);
+
+export const getOzonLegalEntity = () => api.get('/ozon/legal-entity');
+export const saveOzonLegalEntity = (data) => api.put('/ozon/legal-entity', data);
