@@ -2257,14 +2257,14 @@ body:has(.app-embedded) {
     z-index: 900;
 }
 .winter-tree {
-    position: fixed;
-    right: 14px;
-    bottom: 8px;
-    font-size: 34px;
-    line-height: 1;
-    pointer-events: none;
-    z-index: 900;
-    filter: drop-shadow(0 0 6px rgba(255, 220, 120, 0.6));
+  position: fixed;
+  right: 72px;
+  bottom: 6px;
+  width: 130px;
+  height: auto;
+  pointer-events: none;
+  z-index: 900;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
 }
 .winter-toggle {
     position: fixed;
@@ -2286,34 +2286,29 @@ body:has(.app-embedded) {
     opacity: 1;
 }
 .winter-sleigh {
-    position: fixed;
-    left: 0;
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    font-size: 30px;
-    white-space: nowrap;
-    pointer-events: none;
-    z-index: 900;
-    animation-name: winter-fly;
-    animation-timing-function: linear;
-    animation-fill-mode: forwards;
+  position: fixed;
+  left: 0;
+  width: 280px;
+  pointer-events: none;
+  z-index: 900;
+  animation-name: winter-fly;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.25));
 }
-.winter-sleigh-deer,
-.winter-sleigh-santa {
-    display: inline-block;
-    transform: scaleX(-1);
+.winter-sleigh svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  animation: winter-bob 1.2s ease-in-out infinite;
+}
+@keyframes winter-bob {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-6px) rotate(1deg); }
 }
 @keyframes winter-fly {
-    from {
-        transform: translateX(-260px) translateY(0);
-    }
-    50% {
-        transform: translateX(50vw) translateY(-18px);
-    }
-    to {
-        transform: translateX(calc(100vw + 40px)) translateY(0);
-    }
+  from { transform: translateX(-320px); }
+  to { transform: translateX(calc(100vw + 40px)); }
 }
 @media print {
     .winter-snow,
