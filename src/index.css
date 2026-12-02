@@ -2246,3 +2246,80 @@ body:has(.app-embedded) {
 .stock-chip.partial { color: #d48806; }
 .stock-chip.none { color: #cf1322; }
 .stock-chip.chz { color: #1677ff; font-weight: 600; }
+
+/* Зимняя тема: не мешает работе (pointer-events: none), выключается кнопкой ❄️ */
+.winter-snow {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 900;
+}
+.winter-tree {
+    position: fixed;
+    right: 14px;
+    bottom: 8px;
+    font-size: 34px;
+    line-height: 1;
+    pointer-events: none;
+    z-index: 900;
+    filter: drop-shadow(0 0 6px rgba(255, 220, 120, 0.6));
+}
+.winter-toggle {
+    position: fixed;
+    left: 8px;
+    bottom: 8px;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.7);
+    font-size: 15px;
+    line-height: 28px;
+    cursor: pointer;
+    opacity: 0.5;
+    z-index: 901;
+}
+.winter-toggle:hover {
+    opacity: 1;
+}
+.winter-sleigh {
+    position: fixed;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 30px;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 900;
+    animation-name: winter-fly;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+}
+.winter-sleigh-deer,
+.winter-sleigh-santa {
+    display: inline-block;
+    transform: scaleX(-1);
+}
+@keyframes winter-fly {
+    from {
+        transform: translateX(-260px) translateY(0);
+    }
+    50% {
+        transform: translateX(50vw) translateY(-18px);
+    }
+    to {
+        transform: translateX(calc(100vw + 40px)) translateY(0);
+    }
+}
+@media print {
+    .winter-snow,
+    .winter-tree,
+    .winter-toggle,
+    .winter-sleigh {
+        display: none;
+    }
+}

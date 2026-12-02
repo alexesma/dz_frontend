@@ -8,6 +8,7 @@ import {
     useLocation,
 } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
+import WinterTheme from './components/WinterTheme';
 import NotificationCenter from './components/NotificationCenter';
 import AppErrorBoundary from './components/AppErrorBoundary';
 import RestockOffers from './components/RestockOffers';
@@ -315,6 +316,7 @@ const App = () => (
                         </Content>
                     </Layout>
                     <NotificationCenter />
+                    <WinterTheme />
                 </Layout>
                 )}
             </Router>
