@@ -454,6 +454,10 @@ export default function OzonSellerPage() {
                 {dataset === 'products' && <Button loading={mapping} onClick={autoMap}>Сопоставить автоматически</Button>}
                 {['stock', 'carriages'].includes(dataset) && <Button onClick={() => setRevision((value) => value + 1)}>Обновить</Button>}
             </Space>
+            {dataset === 'stock' && <Typography.Paragraph type="secondary">
+                Здесь только наши изменения остатков в Ozon (ручные и автоматические), из Ozon он не загружается.
+                Пока остатки не отправлялись, журнал пуст. Текущие остатки Ozon смотрите на вкладке «Товары и остатки».
+            </Typography.Paragraph>}
             {dataset === 'finance' && <Typography.Paragraph type="secondary">
                 Начисления Ozon за день по московскому времени. Разверните дату, чтобы посмотреть операции.
             </Typography.Paragraph>}
