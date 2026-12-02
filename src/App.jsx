@@ -44,6 +44,7 @@ import SupplierReceiptCorrectionsPage from './components/SupplierReceiptCorrecti
 import ShipmentCorrectionsPage from './components/ShipmentCorrectionsPage';
 import OutgoingCustomerDocumentsPage from './components/OutgoingCustomerDocumentsPage';
 import DiadocPage from './components/DiadocPage';
+import OzonSellerPage from './components/OzonSellerPage';
 import OneCExchangePage from './components/OneCExchangePage';
 import CustomerOrdersPage from './components/CustomerOrdersPage';
 import CustomerOrderDetailPage from './components/CustomerOrderDetailPage';
@@ -203,6 +204,7 @@ const AppRoutes = () => (
         <Route path="/documents/shipment-corrections" element={<RequireAdmin><ShipmentCorrectionsPage /></RequireAdmin>} />
         <Route path="/documents/outgoing" element={<RequireAuth><OutgoingCustomerDocumentsPage /></RequireAuth>} />
         <Route path="/documents/diadoc" element={<RequireAdmin><DiadocPage /></RequireAdmin>} />
+        <Route path="/ozon" element={<RequireAdmin><OzonSellerPage /></RequireAdmin>} />
         <Route path="/documents/1c" element={<RequireAdmin><OneCExchangePage /></RequireAdmin>} />
 
         {/* Providers */}

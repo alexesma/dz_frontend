@@ -70,6 +70,7 @@ const NAVIGATION_SEARCH_ITEMS = [
     { path: '/documents/shipment-corrections', title: 'Корректировки реализаций', section: 'Документы', keywords: 'укд корректировка реализация клиент', roles: ['admin'] },
     { path: '/documents/outgoing', title: 'Реализации и черновики', section: 'Документы', keywords: 'реализация исходящие упд накладная эдо отправка' },
     { path: '/documents/diadoc', title: 'Диадок', section: 'Документы', keywords: 'эдо контур упд', roles: ['admin'] },
+    { path: '/ozon', title: 'Ozon Seller', section: 'Интеграции', keywords: 'озон маркетплейс остатки возвраты начисления', roles: ['admin'] },
     { path: '/documents/1c', title: 'Обмен с 1С', section: 'Документы', keywords: 'интеграция выгрузка загрузка синхронизация', roles: ['admin'] },
     { path: '/providers', title: 'Поставщики', section: 'Контрагенты', keywords: 'прайсы закупки инн реквизиты объединение' },
     { path: '/customers', title: 'Клиенты', section: 'Контрагенты', keywords: 'покупатели опт розница инн реквизиты объединение' },
@@ -182,6 +183,7 @@ const Sidebar = () => {
         if (path.startsWith('/documents/corrections')) return 'documents-corrections';
         if (path.startsWith('/documents/outgoing')) return 'documents-outgoing';
         if (path.startsWith('/documents/diadoc')) return 'documents-diadoc';
+        if (path.startsWith('/ozon')) return 'ozon';
         if (path.startsWith('/documents/1c')) return 'documents-1c';
         if (path.startsWith('/customer-orders')) return 'customer-orders';
         if (path.startsWith('/providers') || path.startsWith('/provider-configs')) return '4';
@@ -363,6 +365,11 @@ const Sidebar = () => {
                     </Menu.Item>
                 )}
             </Menu.SubMenu>
+            {user.role === 'admin' && (
+                <Menu.Item key="ozon" icon={<CloudSyncOutlined />}>
+                    <Link to="/ozon">Ozon Seller</Link>
+                </Menu.Item>
+            )}
             <Menu.Item key="4">
                 <Link to="/providers">Поставщики</Link>
             </Menu.Item>

@@ -1,0 +1,408 @@
+import { useEffect, useState } from 'react';
+import {
+    Alert, Button, Card, DatePicker, Form, Input, InputNumber, Modal,
+    Select, Space, Table, Tabs, Tag, Typography, message,
+} from 'antd';
+import dayjs from 'dayjs';
+import { OzonWorkflowActions, OzonWorkflowDialog } from './OzonWorkflow';
+import {
+    changeOzonStock, checkOzonAccess, getOzonFinance, getOzonRecords, getOzonStatus, syncOzonRecords,
+} from '../api/ozon';
+
+const PAGE_SIZE = 25;
+const TABS = [
+    { key: 'fbs', label: 'Заказы FBS' },
+    { key: 'carriages', label: 'Перевозки FBS' },
+    { key: 'fbo', label: 'Заказы FBO' },
+    { key: 'returns', label: 'Возвраты' },
+    { key: 'products', label: 'Товары и остатки' },
+    { key: 'warehouses', label: 'Склады' },
+    { key: 'finance', label: 'Начисления' },
+    { key: 'cash-flow', label: 'Движение денег' },
+    { key: 'stock', label: 'Журнал остатков' },
+];
+const STATUS = {
+    awaiting_packaging: 'Ожидает сборки',
+    awaiting_deliver: 'Ожидает отгрузки',
+    delivering: 'В доставке',
+    delivered: 'Доставлен',
+    cancelled: 'Отменён',
+    pending: 'Ожидает подтверждения',
+    blocked: 'Запрос не отправлен',
+    unconfirmed: 'Изменение не подтверждено',
+    updated: 'Остаток обновлён',
+    creating: 'Создание запрошено',
+    created: 'Создан черновик',
+    approving: 'Подтверждение запрошено',
+    submitted: 'Подтверждение отправлено',
+};
+const formatTime = (value) => value && dayjs(value).format('DD.MM.YYYY HH:mm');
+const issue = (error) => typeof error.response?.data?.detail === 'string'
+    ? error.response.data.detail
+    : 'Не удалось выполнить запрос. Проверьте соединение и повторите.';
+
+function PostingProducts({ products }) {
+    return <Table
+        size="small"
+        rowKey={(row) => row.offer_id || String(row.sku)}
+        dataSource={products}
+        pagination={false}
+        columns={[
+            { title: 'Артикул', dataIndex: 'offer_id' },
+            { title: 'SKU', dataIndex: 'sku' },
+            { title: 'Товар', dataIndex: 'name' },
+            { title: 'Количество', dataIndex: 'quantity' },
+            { title: 'Цена', dataIndex: 'price' },
+            { title: 'Валюта', dataIndex: 'currency_code' },
+        ]}
+    />;
+}
+
+function formatMoney(value) {
+    if (value == null) return '—';
+    if (typeof value !== 'object') return value;
+    return [value.amount, value.currency_code || value.currency].filter((part) => part != null).join(' ');
+}
+
+function FinanceEntries({ day, syncedAt }) {
+    const [entries, setEntries] = useState([]);
+    const [error, setError] = useState('');
+    const [loading, setLoading] = useState(true);
+    useEffect(() => {
+        let active = true;
+        setLoading(true);
+        setError('');
+        getOzonFinance(day).then(({ data }) => {
+            if (active) setEntries(data.items);
+        }).catch((err) => {
+            if (active) setError(issue(err));
+        }).finally(() => {
+            if (active) setLoading(false);
+        });
+        return () => { active = false; };
+    }, [day, syncedAt]);
+    if (error) return <Alert showIcon type="error" message={error} />;
+    return <Table
+        loading={loading}
+        size="small"
+        rowKey="index"
+        dataSource={entries.map((data, index) => ({ index, ...data }))}
+        pagination={{ pageSize: 10, hideOnSinglePage: true }}
+        columns={[
+            { title: 'Отправление', dataIndex: 'posting_number' },
+            { title: 'SKU', dataIndex: 'sku' },
+            { title: 'Тип', dataIndex: 'label' },
+            { title: 'Сумма', dataIndex: 'amount', render: formatMoney },
+        ]}
+    />;
+}
+
+function StockDialog({ offer, onClose, onSaved }) {
+    const [warehouseQuery, setWarehouseQuery] = useState('');
+    const [warehouses, setWarehouses] = useState([]);
+    const [saving, setSaving] = useState(false);
+    const [form] = Form.useForm();
+
+    useEffect(() => {
+        let active = true;
+        getOzonRecords('warehouses', { q: warehouseQuery, limit: 100 }).then(({ data }) => {
+            if (active) setWarehouses(data.items.filter(({ data: item }) => !item.is_archived));
+        }).catch((error) => {
+            if (active) message.error(issue(error));
+        });
+        return () => { active = false; };
+    }, [warehouseQuery]);
+
+    async function save(values) {
+        setSaving(true);
+        try {
+            await changeOzonStock({ ...values, offer_id: offer });
+            message.success('Ozon подтвердил обновление остатка.');
+            onSaved();
+        } catch (error) {
+            message.error(issue(error));
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    return <Modal
+        open
+        title={`Установить остаток Ozon · ${offer}`}
+        okText="Установить остаток"
+        cancelText="Отмена"
+        confirmLoading={saving}
+        closable={!saving}
+        maskClosable={!saving}
+        onCancel={saving ? undefined : onClose}
+        onOk={() => form.submit()}
+    >
+        <Alert type="warning" showIcon message="Вы устанавливаете новое количество для продажи. Ноль снимет остаток с продажи на выбранном складе." />
+        <Form form={form} layout="vertical" onFinish={save} style={{ marginTop: 16 }}>
+            <Form.Item name="warehouse_id" label="Склад Ozon" rules={[{ required: true }]}>
+                <Select
+                    showSearch
+                    filterOption={false}
+                    onSearch={setWarehouseQuery}
+                    placeholder="Выберите склад"
+                    notFoundContent="Загрузите склады на вкладке «Склады»"
+                    options={warehouses.map(({ id, data }) => ({ value: id, label: `${data.name || 'Склад'} · ${id}` }))}
+                />
+            </Form.Item>
+            <Form.Item name="stock" label="Доступно к продаже" rules={[
+                { required: true, type: 'integer', min: 0, max: 2147483647 },
+            ]}>
+                <InputNumber min={0} max={2147483647} precision={0} />
+            </Form.Item>
+        </Form>
+    </Modal>;
+}
+
+function columnsFor(dataset, canWrite, setOffer) {
+    const id = { title: 'Номер', dataIndex: 'id' };
+    const status = { title: 'Статус', dataIndex: 'status', render: (value) => value ? <Tag>{STATUS[value] || value}</Tag> : '—' };
+    const synced = { title: 'Обновлено', dataIndex: 'synced_at', render: formatTime };
+    if (dataset === 'fbs' || dataset === 'fbo') return [
+        { ...id, title: 'Отправление' },
+        { title: 'Заказ', dataIndex: ['data', 'order_number'] },
+        status,
+        { title: 'Создано', render: (_, { data }) => formatTime(data.in_process_at || data.created_at) },
+        { title: 'Отгрузка', dataIndex: ['data', 'shipment_date'], render: formatTime },
+        synced,
+    ];
+    if (dataset === 'carriages') return [
+        { ...id, title: 'Дата и метод доставки' },
+        { title: 'Перевозка Ozon', dataIndex: ['data', 'carriage_id'] },
+        { title: 'Отправлений', render: (_, { data }) => data.postings?.length || 0 },
+        status, synced,
+    ];
+    if (dataset === 'returns') return [
+        id, { title: 'Отправление', dataIndex: ['data', 'posting_number'] },
+        { title: 'Товар', render: (_, { data }) => data.product?.name || data.product?.offer_id },
+        { title: 'Количество', dataIndex: ['data', 'product', 'quantity'] },
+        status,
+        { title: 'Причина', dataIndex: ['data', 'return_reason_name'] },
+        { title: 'Статус изменён', dataIndex: ['data', 'status_changed_at'], render: formatTime },
+        synced,
+    ];
+    if (dataset === 'products') return [
+        { ...id, title: 'Артикул Ozon' }, { title: 'ID товара', dataIndex: ['data', 'product_id'] },
+        { title: 'Остатки по схемам', render: (_, { data }) => data.stocks.map((stock, index) => (
+            <div key={index}>{stock.type || stock.source || 'Схема'} · {stock.present ?? '—'} в наличии, {stock.reserved ?? '—'} в резерве</div>
+        )) },
+        synced,
+        ...(canWrite ? [{ key: 'change', render: (_, row) => (
+            <Button onClick={() => setOffer(row.id)}>Установить остаток</Button>
+        ) }] : []),
+    ];
+    if (dataset === 'warehouses') return [
+        id, { title: 'Склад Ozon', dataIndex: ['data', 'name'] }, status, synced,
+    ];
+    if (dataset === 'cash-flow') return [
+        { title: 'Период с', dataIndex: ['data', 'date_from'], render: (value) => value && dayjs(value).format('DD.MM.YYYY') },
+        { title: 'Период по', dataIndex: ['data', 'date_to'], render: (value) => value && dayjs(value).format('DD.MM.YYYY') },
+        { title: 'Валюта', dataIndex: ['data', 'currency_code'] },
+        { title: 'Заказы', dataIndex: ['data', 'orders_amount'] },
+        { title: 'Возвраты', dataIndex: ['data', 'returns_amount'] },
+        { title: 'Комиссия', dataIndex: ['data', 'commission_amount'] },
+        { title: 'Логистика', dataIndex: ['data', 'item_delivery_and_return_amount'] },
+        { title: 'Услуги', dataIndex: ['data', 'services_amount'] },
+        { title: 'Выплаты', render: (_, { data }) => data.payments?.length
+            ? data.payments.map((entry) => formatMoney({ amount: entry.payment, currency: entry.currency_code })).join(', ')
+            : '—' },
+        { title: 'Конечный баланс', dataIndex: ['data', 'end_balance_amount'] },
+        synced,
+    ];
+    if (dataset === 'finance') return [
+        { ...id, title: 'Дата начислений' },
+        { title: 'Записей', dataIndex: ['data', 'count'] },
+        synced,
+    ];
+    return [
+        { title: 'Артикул', dataIndex: ['data', 'offer_id'] },
+        { title: 'Склад', dataIndex: ['data', 'warehouse_id'] },
+        { title: 'Количество', dataIndex: ['data', 'stock'] },
+        { title: 'Пользователь', dataIndex: ['data', 'user_id'] }, status, synced,
+    ];
+}
+
+export default function OzonSellerPage() {
+    const [configuration, setConfiguration] = useState(null);
+    const [error, setError] = useState('');
+    const [dataset, setDataset] = useState('fbs');
+    const [period, setPeriod] = useState(null);
+    const [q, setQ] = useState('');
+    const [statusFilter, setStatusFilter] = useState('');
+    const [page, setPage] = useState(1);
+    const [revision, setRevision] = useState(0);
+    const [result, setResult] = useState({ items: [], total: 0 });
+    const [loading, setLoading] = useState(false);
+    const [syncing, setSyncing] = useState(false);
+    const [checking, setChecking] = useState(false);
+    const [offer, setOffer] = useState(null);
+    const [workflowSelection, setWorkflowSelection] = useState(null);
+    const refresh = () => setRevision((value) => value + 1);
+    const configured = configuration?.configured;
+
+    useEffect(() => {
+        getOzonStatus().then(({ data }) => setConfiguration(data)).catch((err) => setError(issue(err)));
+    }, []);
+
+    useEffect(() => {
+        if (!configured) return;
+        let active = true;
+        setLoading(true);
+        setError('');
+        getOzonRecords(dataset, { q, status: statusFilter, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE })
+            .then(({ data }) => { if (active) setResult(data); })
+            .catch((err) => { if (active) setError(issue(err)); })
+            .finally(() => { if (active) setLoading(false); });
+        return () => { active = false; };
+    }, [configured, dataset, q, statusFilter, page, revision]);
+
+    async function check() {
+        setChecking(true);
+        try {
+            const { data } = await checkOzonAccess();
+            const expires = formatTime(data.expires_at);
+            message.success(expires ? `Подключено. Ключ действует до ${expires}.` : 'Ozon подтвердил подключение.');
+        } catch (err) {
+            message.error(issue(err));
+        } finally {
+            setChecking(false);
+        }
+    }
+
+    async function sync() {
+        setSyncing(true);
+        try {
+            const dates = period ? {
+                date_from: period[0].format('YYYY-MM-DD'), date_to: period[1].format('YYYY-MM-DD'),
+            } : {};
+            const { data } = await syncOzonRecords(dataset, dates);
+            message.success(`Загружено записей: ${data.count}.`);
+            setPage(1);
+            setRevision((value) => value + 1);
+        } catch (err) {
+            message.error(issue(err));
+        } finally {
+            setSyncing(false);
+        }
+    }
+
+    function changeTab(key) {
+        setDataset(key);
+        setResult({ items: [], total: 0 });
+        setPage(1);
+        setQ('');
+        setStatusFilter('');
+        setPeriod(null);
+    }
+
+    const order = dataset === 'fbs' || dataset === 'fbo';
+    const dated = order || ['returns', 'finance', 'cash-flow'].includes(dataset);
+    const actions = ['fbs', 'returns', 'products', 'carriages'].includes(dataset) ? [{
+        key: 'workflow', title: 'DragonZap', render: (_, row) => <OzonWorkflowActions
+            dataset={dataset} row={row} configuration={configuration} edit={setWorkflowSelection} refresh={refresh} />,
+    }] : [];
+    if ((dataset === 'carriages' || (configuration?.auto_fbs_requested && ['fbs', 'returns'].includes(dataset)))) {
+        actions.push({
+            title: 'Автообработка',
+            key: 'automation',
+            render: (_, row) => row.workflow_checked_at ? (
+                <Space direction="vertical" size={0}>
+                    <Typography.Text type={row.workflow_error ? 'warning' : 'secondary'}>
+                        {row.workflow_error || 'Проверено'}
+                    </Typography.Text>
+                    <Typography.Text type="secondary">{formatTime(row.workflow_checked_at)}</Typography.Text>
+                </Space>
+            ) : '—',
+        });
+    }
+    let expandable;
+    if (order) expandable = { expandedRowRender: ({ data }) => <PostingProducts products={data.products} /> };
+    if (dataset === 'cash-flow') expandable = {
+        rowExpandable: (row) => row.data.payments?.length > 0 || Object.keys(row.workflow || {}).length > 0,
+        expandedRowRender: (row) => <Space direction="vertical">
+            {(row.data.payments || []).map((payment, index) => {
+                const match = row.workflow?.[index];
+                return <Space key={index}>
+                    <span>{formatMoney({ amount: payment.payment, currency: payment.currency_code })}</span>
+                    {match ? <Tag color={match.changed ? 'orange' : 'green'}>
+                        {match.changed ? 'Строка отчёта изменилась' : 'Сверено'} · операция #{match.transaction_id}
+                    </Tag> : <Button onClick={() => setWorkflowSelection({ type: 'payout', row, index })}>
+                        Сверить с выпиской
+                    </Button>}
+                </Space>;
+            })}
+            {Object.entries(row.workflow || {}).filter(([index]) => index >= (row.data.payments?.length || 0))
+                .map(([index, match]) => <Tag key={index} color="orange">
+                    Строка исчезла из отчёта · операция #{match.transaction_id}
+                </Tag>)}
+        </Space>,
+    };
+    if (dataset === 'finance') expandable = {
+        expandedRowRender: ({ id, synced_at }) => <FinanceEntries day={id} syncedAt={synced_at} />,
+        rowExpandable: ({ data }) => data.count > 0,
+    };
+
+    return <Card
+        title="Ozon Seller"
+        loading={!configuration && !error}
+        extra={configured && <Button loading={checking} onClick={check}>Проверить подключение</Button>}
+    >
+        {error && <Alert showIcon type="error" message={error} style={{ marginBottom: 16 }} />}
+        {configuration && !configured && <Alert showIcon type="info" message="Подключите Ozon Seller"
+            description="Укажите OZON_CLIENT_ID и OZON_API_KEY в настройках сервера. После перезапуска здесь появится проверка подключения." />}
+        {configured && <>
+            {configuration.auto_sync && <Typography.Text type="secondary">
+                Заказы и возвраты настроены на загрузку каждые 15 минут за последние 7 дней.
+            </Typography.Text>}
+            {configuration.auto_fbs_requested && <Alert showIcon
+                style={{ marginTop: 12 }}
+                type={configuration.auto_fbs_ready ? 'info' : 'warning'}
+                message={configuration.auto_fbs_ready
+                    ? 'Автообработка FBS настроена. После физической комплектации закройте коробку.'
+                    : 'Для автообработки FBS включите автоимпорт и укажите контрагента и оба склада на сервере.'}
+            />}
+            <Tabs activeKey={dataset} onChange={changeTab} items={TABS.map((tab) => ({
+                ...tab, disabled: syncing && tab.key !== dataset,
+            }))} />
+            <Space wrap style={{ marginBottom: 16 }}>
+                {dated && <DatePicker.RangePicker
+                    value={period}
+                    onChange={setPeriod}
+                    disabledDate={(value) => value.isAfter(dayjs(), 'day')}
+                    placeholder={dataset === 'finance' ? ['Сегодня', 'Сегодня'] : ['Последние 7 дней', 'По сегодня']}
+                />}
+                {!['stock', 'carriages'].includes(dataset) && <Button type="primary" loading={syncing} onClick={sync}>Загрузить из Ozon</Button>}
+                <Input.Search key={dataset} placeholder={dataset === 'products' ? 'Артикул Ozon' : 'Номер записи'}
+                    allowClear onSearch={(value) => { setQ(value.trim()); setPage(1); }} />
+                {order && <Select allowClear placeholder="Статус" value={statusFilter || undefined}
+                    style={{ minWidth: 170 }}
+                    options={Object.entries(STATUS).slice(0, 5).map(([value, label]) => ({ value, label }))}
+                    onChange={(value) => { setStatusFilter(value || ''); setPage(1); }} />}
+                {['stock', 'carriages'].includes(dataset) && <Button onClick={() => setRevision((value) => value + 1)}>Обновить</Button>}
+            </Space>
+            {dataset === 'finance' && <Typography.Paragraph type="secondary">
+                Начисления Ozon за день по московскому времени. Разверните дату, чтобы посмотреть операции.
+            </Typography.Paragraph>}
+            <Table
+                rowKey="id"
+                loading={loading}
+                dataSource={result.items}
+                columns={[...columnsFor(dataset, configuration.stock_writes, setOffer), ...actions]}
+                expandable={expandable}
+                scroll={{ x: 'max-content' }}
+                pagination={{
+                    current: page, total: result.total, pageSize: PAGE_SIZE,
+                    showSizeChanger: false, onChange: setPage,
+                }}
+            />
+        </>}
+        {workflowSelection && <OzonWorkflowDialog
+            selection={workflowSelection} onClose={() => setWorkflowSelection(null)} refresh={refresh} />}
+        {offer && <StockDialog offer={offer} onClose={() => setOffer(null)}
+            onSaved={() => { setOffer(null); changeTab('stock'); }} />}
+    </Card>;
+}

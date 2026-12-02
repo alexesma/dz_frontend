@@ -1,0 +1,30 @@
+import api from '../api';
+
+export const getOzonStatus = () => api.get('/ozon/status');
+export const checkOzonAccess = () => api.post('/ozon/check');
+export const getOzonRecords = (dataset, params) => api.get(`/ozon/records/${dataset}`, { params });
+export const syncOzonRecords = (dataset, period) =>
+    api.post(`/ozon/sync/${dataset}`, period, { timeout: 180000 });
+export const getOzonFinance = (day) => api.get(`/ozon/finance/${day}`);
+export const changeOzonStock = (data) => api.post('/ozon/stock', data);
+
+export const getOzonSetup = (q) => api.get('/ozon/setup', { params: { q } });
+export const mapOzonOffer = (offer, data) => api.put(`/ozon/offers/${encodeURIComponent(offer)}`, data);
+export const ozonPostingAction = (number, action, data) =>
+    api.post(`/ozon/fbs/${encodeURIComponent(number)}/${action}`, data, { timeout: 115000 });
+export const getOzonLabel = (number, boxId) =>
+    api.get(`/ozon/fbs/${encodeURIComponent(number)}/label`, {
+        responseType: 'blob', params: { box_id: boxId },
+    });
+export const createOzonReturn = (number) =>
+    api.post(`/ozon/returns/${encodeURIComponent(number)}/draft`);
+export const matchOzonPayout = (period, index, data) =>
+    api.post(`/ozon/payout/${encodeURIComponent(period)}/${index}/match`, data);
+
+export const getOzonPayoutCandidates = (period, index, payerInn) =>
+    api.get(`/ozon/payout/${encodeURIComponent(period)}/${index}/candidates`, {
+        params: { payer_inn: payerInn },
+    });
+
+export const getOzonCarriageDocument = (key) =>
+    api.get(`/ozon/carriages/${encodeURIComponent(key)}/document`, { responseType: 'blob' });
