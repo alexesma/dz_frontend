@@ -209,6 +209,9 @@ export const updateCrossDockingDocument = (receiptId, payload) =>
 export const postSupplierReceipt = (receiptId) =>
     api.post(`/customer-orders/supplier-receipts/${receiptId}/post`);
 
+export const convertTechnicalReceipt = (receiptId, payload) =>
+    api.post(`/customer-orders/supplier-receipts/${receiptId}/convert-technical`, payload);
+
 export const checkSupplierReceiptMarking = (receiptId) =>
     api.post(`/customer-orders/supplier-receipts/${receiptId}/marking-check`);
 

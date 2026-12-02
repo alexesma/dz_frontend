@@ -44,6 +44,7 @@ import { getAllProviders } from '../api/providers';
 import { getWarehouses } from '../api/storage';
 import {
     addSupplierReceiptItems,
+    convertTechnicalReceipt,
     createManualSupplierReceipt,
     deleteSupplierReceipt,
     deleteSupplierReceiptItem,
@@ -353,6 +354,9 @@ const IncomingSupplierDocumentsPage = () => {
     const [unpostingId, setUnpostingId] = useState(null);
     const [deletingId, setDeletingId] = useState(null);
     const [sendingUpdId, setSendingUpdId] = useState(null);
+    const [convertRow, setConvertRow] = useState(null);
+    const [convertForm, setConvertForm] = useState({ providerId: null, number: '', date: null });
+    const [converting, setConverting] = useState(false);
     const [filters, setFilters] = useState({
         providerId: null,
         dateRange: getDefaultDateRange(),
@@ -780,6 +784,30 @@ const IncomingSupplierDocumentsPage = () => {
         }
     };
 
+    const openConvert = (row) => {
+        setConvertRow(row);
+        setConvertForm({ providerId: null, number: '', date: row.document_date ? dayjs(row.document_date) : null });
+    };
+
+    const handleConvert = async () => {
+        if (!convertRow) return;
+        setConverting(true);
+        try {
+            await convertTechnicalReceipt(convertRow.id, {
+                provider_id: convertForm.providerId || null,
+                document_number: convertForm.number || null,
+                document_date: convertForm.date ? convertForm.date.format('YYYY-MM-DD') : null,
+            });
+            message.success(`Технический приход #${convertRow.id} преобразован в поступление`);
+            setConvertRow(null);
+            fetchDocuments();
+        } catch (err) {
+            message.error(err?.response?.data?.detail || 'Не удалось преобразовать документ');
+        } finally {
+            setConverting(false);
+        }
+    };
+
     const handleUnpost = async (receiptId) => {
         setUnpostingId(receiptId);
         try {
@@ -963,7 +991,13 @@ const IncomingSupplierDocumentsPage = () => {
                         onClick={() => handleOpenDetail(row.id)}>
                         Открыть
                     </Button>
-                    {row.is_technical ? null : row.posted_at ? (
+                    {row.is_technical ? (
+                        !row.replaced_at && (
+                            <Button size="small" type="primary" onClick={() => openConvert(row)}>
+                                В поступление
+                            </Button>
+                        )
+                    ) : row.posted_at ? (
                         <Button size="small" onClick={() => handleUnpost(row.id)}
                             loading={unpostingId === row.id}>
                             Распровести
@@ -1767,6 +1801,52 @@ const IncomingSupplierDocumentsPage = () => {
                 receipt={detailReceipt}
                 onClose={() => setLabelVisible(false)}
             />
+            <Modal
+                open={!!convertRow}
+                title={`Технический приход #${convertRow?.id || ''} → поступление`}
+                okText="Преобразовать"
+                cancelText="Отмена"
+                confirmLoading={converting}
+                onOk={handleConvert}
+                onCancel={() => setConvertRow(null)}
+            >
+                <Space direction="vertical" style={{ width: '100%' }} size="middle">
+                    <Alert
+                        type="info"
+                        showIcon
+                        message="Остатки не изменятся: товар уже оприходован. Документ станет проведённым поступлением и уйдёт в УНФ. НДС определяется по поставщику (без НДС — для поставщиков с розничными/наличными ценами)."
+                    />
+                    <div>
+                        <div>Поставщик (обязателен для служебных: «Неопределённый», «Склад: не оприходовано»)</div>
+                        <Select
+                            showSearch
+                            allowClear
+                            style={{ width: '100%' }}
+                            placeholder={convertRow?.provider_name || 'Выберите поставщика'}
+                            optionFilterProp="label"
+                            value={convertForm.providerId}
+                            onChange={(value) => setConvertForm((f) => ({ ...f, providerId: value }))}
+                            options={providers.map((p) => ({ value: p.id, label: p.name }))}
+                        />
+                    </div>
+                    <div>
+                        <div>Номер документа поставщика</div>
+                        <Input
+                            value={convertForm.number}
+                            onChange={(e) => setConvertForm((f) => ({ ...f, number: e.target.value }))}
+                        />
+                    </div>
+                    <div>
+                        <div>Дата документа</div>
+                        <DatePicker
+                            style={{ width: '100%' }}
+                            format="DD.MM.YYYY"
+                            value={convertForm.date}
+                            onChange={(value) => setConvertForm((f) => ({ ...f, date: value }))}
+                        />
+                    </div>
+                </Space>
+            </Modal>
             <CrossDockingLabelsModal
                 receiptId={detailReceipt?.id}
                 open={crossDockingLabelsVisible}
