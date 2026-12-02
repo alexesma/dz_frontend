@@ -4,6 +4,7 @@ import {
     Select, Space, Table, Tabs, Tag, Typography, message,
 } from 'antd';
 import dayjs from 'dayjs';
+import OzonProductCard from './OzonProductCard';
 import OzonProductCreate from './OzonProductCreate';
 import { OzonWorkflowActions, OzonWorkflowDialog } from './OzonWorkflow';
 import {
@@ -85,7 +86,7 @@ const amount = (value) => {
 const WIDTHS = {
     'Отправление': 150, 'Заказ': 120, 'Статус': 140, 'Создано': 100, 'Отгрузка': 100, 'Обновлено': 100,
     'DragonZap': 210, 'Автообработка': 120, 'Перевозка Ozon': 120, 'Отправлений': 100,
-    'Дата и метод доставки': 220, 'Количество': 90, 'Артикул Ozon': 220, 'ID товара': 110,
+    'Дата и метод доставки': 220, 'Количество': 90, 'Остатки в Ozon': 190,
     'Склад': 110, 'Номер': 120, 'Период с': 100, 'Период по': 100, 'Валюта': 70,
 };
 
@@ -189,7 +190,7 @@ function StockDialog({ offer, onClose, onSaved }) {
     </Modal>;
 }
 
-function columnsFor(dataset, canWrite, setOffer, offers, onPhotos) {
+function columnsFor(dataset, canWrite, setOffer, offers, onPhotos, openCard) {
     const id = { title: 'Номер', dataIndex: 'id' };
     const status = { title: 'Статус', dataIndex: 'status', render: (value) => value ? <Tag>{STATUS[value] || value}</Tag> : '—' };
     const synced = { title: 'Обновлено', dataIndex: 'synced_at', render: (value) => <Moment value={value} /> };
@@ -219,16 +220,23 @@ function columnsFor(dataset, canWrite, setOffer, offers, onPhotos) {
         synced,
     ];
     if (dataset === 'products') return [
-        { ...id, title: 'Артикул Ozon' }, { title: 'ID товара', dataIndex: ['data', 'product_id'] },
-        { title: 'Номенклатура DragonZap', render: (_, row) => row.workflow?.autopart_id
-            ? <Tag color="green">№ {row.workflow.autopart_id}</Tag>
-            : <Tag color="orange">Не сопоставлено</Tag> },
-        { title: 'Остатки по схемам', render: (_, { data }) => data.stocks.map((stock, index) => (
-            <div key={index}>{stock.type || stock.source || 'Схема'} · {stock.present ?? '—'} в наличии, {stock.reserved ?? '—'} в резерве</div>
-        )) },
+        { title: 'Товар', render: (_, row) => <span className="ozon-lines">
+            <span className="ozon-line"><b>{row.id}</b></span>
+            {row.workflow
+                ? <a className="ozon-line" title={row.workflow.name} onClick={() => openCard(row)}>
+                    <Tag color="blue" style={{ marginInlineEnd: 4 }}>{row.workflow.brand}</Tag>
+                    {row.workflow.oem} · {row.workflow.name}
+                </a>
+                : <span className="ozon-line"><Tag color="orange">Не сопоставлено</Tag></span>}
+        </span> },
+        { title: 'Остатки в Ozon', render: (_, { data }) => <span className="ozon-lines">
+            {data.stocks.map((stock, index) => <span key={index} className="ozon-line">
+                {stock.type || stock.source || 'Схема'}: {stock.present ?? '—'} / резерв {stock.reserved ?? '—'}
+            </span>)}
+        </span> },
         synced,
         ...(canWrite ? [{ key: 'change', render: (_, row) => (
-            <Button onClick={() => setOffer(row.id)}>Установить остаток</Button>
+            <Button size="small" onClick={() => setOffer(row.id)}>Установить остаток</Button>
         ) }] : []),
     ];
     if (dataset === 'warehouses') return [
@@ -279,6 +287,7 @@ export default function OzonSellerPage() {
     const [photos, setPhotos] = useState([]);
     const [mapping, setMapping] = useState(false);
     const [creating, setCreating] = useState(false);
+    const [card, setCard] = useState(null);
     const [workflowSelection, setWorkflowSelection] = useState(null);
     const refresh = () => setRevision((value) => value + 1);
     const configured = configuration?.configured;
@@ -455,7 +464,7 @@ export default function OzonSellerPage() {
                 className="ozon-table"
                 size="small"
                 tableLayout="fixed"
-                columns={[...columnsFor(dataset, configuration.stock_writes, setOffer, result.offers, setPhotos), ...actions]
+                columns={[...columnsFor(dataset, configuration.stock_writes, setOffer, result.offers, setPhotos, setCard), ...actions]
                     .map((column) => ({ width: WIDTHS[column.title], ...column }))}
                 expandable={expandable}
                 pagination={{
@@ -470,6 +479,7 @@ export default function OzonSellerPage() {
             items={photos}
             preview={{ visible: photos.length > 0, onVisibleChange: (visible) => { if (!visible) setPhotos([]); } }}
         />
+        {card && <OzonProductCard row={card} onClose={() => setCard(null)} />}
         {creating && <OzonProductCreate writesEnabled={configuration?.product_writes}
             onClose={() => setCreating(false)} />}
         {offer && <StockDialog offer={offer} onClose={() => setOffer(null)}

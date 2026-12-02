@@ -3,7 +3,7 @@ import { Alert, Button, Form, Input, InputNumber, Modal, Select, Space, Tag, mes
 import { Link } from 'react-router-dom';
 import { searchAutopartsByOem } from '../api/autoparts';
 import {
-    createOzonReturn, getOzonCarriageDocument, getOzonLabel, getOzonPayoutCandidates, getOzonSetup, mapOzonOffer, matchOzonPayout, ozonPostingAction,
+    createOzonReturn, getOzonCarriageDocument, getOzonLabel, getOzonOfferSuggestions, getOzonPayoutCandidates, getOzonSetup, mapOzonOffer, matchOzonPayout, ozonPostingAction,
 } from '../api/ozon';
 
 const titles = {
@@ -46,7 +46,7 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
     };
     if (dataset === 'products') return <Space direction="vertical" size={0} className="ozon-actions">
         <Button onClick={() => edit({ type: 'map', row })}>
-            {workflow ? `Номенклатура #${workflow.autopart_id} · НДС ${workflow.vat_rate}%` : 'Сопоставить'}
+            {workflow ? 'Изменить привязку' : 'Сопоставить'}
         </Button>
         {workflow?.stock_error && <Tag color="orange">{workflow.stock_error}</Tag>}
         {workflow?.published_stock != null && <Tag>Передано в Ozon: {workflow.published_stock}</Tag>}
@@ -146,6 +146,19 @@ export function OzonWorkflowDialog({ selection, onClose, refresh }) {
     const [error, setError] = useState('');
 
     useEffect(() => {
+        if (type !== 'map') return undefined;
+        let active = true;
+        getOzonOfferSuggestions(row.id).then(({ data }) => {
+            if (!active || !data.items.length) return;
+            setOptions(data.items.map((part) => ({
+                value: part.id, label: `${part.brand} ${part.oem_number} · ${part.name}`,
+            })));
+            if (!row.workflow) form.setFieldValue('autopart_id', data.items[0].id);
+        }).catch(() => {});
+        return () => { active = false; };
+    }, [type, row.id, row.workflow, form]);
+
+    useEffect(() => {
         if (type !== 'import' && (type !== 'map' || !query.trim())) return undefined;
         let active = true;
         const timer = setTimeout(async () => {
@@ -204,7 +217,7 @@ export function OzonWorkflowDialog({ selection, onClose, refresh }) {
             initialValues={type === 'map' ? { autopart_id: row.workflow?.autopart_id, vat_rate: row.workflow?.vat_rate } : {}}>
             {type === 'map' && <>
                 <Form.Item name="autopart_id" label="Номенклатура DragonZap" rules={[{ required: true }]}>
-                    <Select showSearch onSearch={setQuery} filterOption={false} options={options} placeholder="Введите артикул OEM" />
+                    <Select showSearch onSearch={setQuery} filterOption={false} options={options} placeholder="Подсказки уже подставлены; для поиска введите артикул (без бренда)" />
                 </Form.Item>
                 <Form.Item name="vat_rate" label="Ставка НДС, %" rules={[{ required: true }]}>
                     <InputNumber stringMode min={0} max={100} precision={2} />

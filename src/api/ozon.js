@@ -40,3 +40,6 @@ export const getOzonAttributeValues = (categoryId, typeId, attributeId, q) =>
 export const getOzonProductDraft = (autopartId) => api.get(`/ozon/products/draft/${autopartId}`);
 export const createOzonProduct = (data) => api.post('/ozon/products/create', data);
 export const getOzonImportStatus = (taskId) => api.get(`/ozon/products/import/${taskId}`);
+
+export const getOzonOfferSuggestions = (offerId) =>
+    api.get('/ozon/offer-suggestions', { params: { offer_id: offerId } });
