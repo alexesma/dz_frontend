@@ -6,6 +6,8 @@ import {
 import dayjs from 'dayjs';
 import { decideOzon, getOzonRaw } from '../api/ozon';
 
+import OzonRealizationFiles from './OzonRealizationFiles';
+
 const issue = (error) => typeof error.response?.data?.detail === 'string'
     ? error.response.data.detail
     : 'Сервер не ответил. Повторите позже.';
@@ -62,7 +64,8 @@ function Report({ section, kind, hint }) {
 
     async function load() {
         setLoading(true);
-        const params = kind === 'search' ? { search } : kind === 'period'
+        setData(undefined);
+        const params = kind === 'search' ? { search: search.trim() } : kind === 'period'
             ? { start: period?.[0]?.format('YYYY-MM-DD'), end: period?.[1]?.format('YYYY-MM-DD') }
             : kind === 'month'
                 ? { month: month?.format('YYYY-MM') }
@@ -84,7 +87,11 @@ function Report({ section, kind, hint }) {
             {kind === 'search' && <Input value={search} placeholder="Название склада" style={{ width: 240 }}
                 onChange={(event) => setSearch(event.target.value)} />}
             {['month', 'monthyear'].includes(kind) && <DatePicker picker="month" value={month} onChange={setMonth} />}
-            <Button type="primary" loading={loading} onClick={load}>Показать</Button>
+            <Button type="primary" loading={loading} onClick={load} disabled={
+                (kind === 'search' && search.trim().length < 4)
+                || (kind === 'period' && !period)
+                || (['month', 'monthyear'].includes(kind) && !month)
+            }>Показать</Button>
         </Space>
         {hint && <Typography.Text type="secondary">{hint}</Typography.Text>}
         {data !== undefined && <DataView data={data} />}
@@ -160,8 +167,7 @@ export default function OzonExtras({ writesEnabled }) {
             hint="Баланс и движение средств продавца за период (до 92 дней)." /> },
         { key: 'settlement', label: 'Взаиморасчёты', children: <Report section="settlement" kind="month"
             hint="Взаиморасчёты с Ozon за месяц." /> },
-        { key: 'realization', label: 'Реализация по отправлениям', children: <Report section="realization-postings"
-            kind="monthyear" hint="Детализация реализации по отправлениям, нужна для сверки с УНФ." /> },
+        { key: 'realization', label: 'Реализация по отправлениям', children: <OzonRealizationFiles kind="postings" /> },
         { key: 'buyout', label: 'Выкуп', children: <Report section="buyout" kind="period"
             hint="Какие товары реально выкуплены за период." /> },
         { key: 'compensation', label: 'Компенсации', children: <Report section="compensation" kind="month"

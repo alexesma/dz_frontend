@@ -13,6 +13,7 @@ export default function OzonProductCard({ row, onClose, writesEnabled }) {
     const [price, setPrice] = useState(null);
     const [newPrice, setNewPrice] = useState(null);
     const [saving, setSaving] = useState(false);
+    const [actionPending, setActionPending] = useState(false);
     const [detail, setDetail] = useState(null);
     const [error, setError] = useState('');
     const [editing, setEditing] = useState(false);
@@ -36,11 +37,14 @@ export default function OzonProductCard({ row, onClose, writesEnabled }) {
     }, [row.id]);
 
     async function run(action, success) {
+        setActionPending(true);
         try {
             await action();
             message.success(success);
         } catch (error) {
             message.error(problem(error));
+        } finally {
+            setActionPending(false);
         }
     }
 
@@ -84,7 +88,7 @@ export default function OzonProductCard({ row, onClose, writesEnabled }) {
             <Descriptions.Item label="Артикул Ozon">{row.id}</Descriptions.Item>
             <Descriptions.Item label="ID товара">{row.data.product_id}</Descriptions.Item>
             <Descriptions.Item label="Остатки" span={2}>
-                {row.data.stocks.map((stock, index) => <div key={index}>
+                {(row.data.stocks || []).map((stock, index) => <div key={index}>
                     {stock.type || stock.source || 'Схема'}: {stock.present ?? '—'} в наличии, {stock.reserved ?? '—'} в резерве
                 </div>)}
             </Descriptions.Item>
@@ -110,12 +114,12 @@ export default function OzonProductCard({ row, onClose, writesEnabled }) {
             </Descriptions.Item>}
         </Descriptions>
         {writesEnabled && <Space style={{ marginTop: 12 }} wrap>
-            {workflow && <Button onClick={() => run(() => sendOzonPhotos(row.id), 'Фото из DragonZap отправлены в Ozon.')}>
+            {workflow && <Button disabled={actionPending} onClick={() => run(() => sendOzonPhotos(row.id), 'Фото из DragonZap отправлены в Ozon.')}>
                 Отправить фото из DragonZap</Button>}
             <Button onClick={startEditing}>Название и описание</Button>
-            <Button onClick={() => run(() => generateOzonBarcode(row.id), 'Ozon сгенерировал штрихкод.')}>Штрихкод Ozon</Button>
-            <Button onClick={() => run(() => archiveOzonProduct(row.id, true), 'Товар отправлен в архив Ozon.')}>В архив Ozon</Button>
-            <Button onClick={() => run(() => archiveOzonProduct(row.id, false), 'Товар возвращён из архива.')}>Вернуть из архива</Button>
+            <Button disabled={actionPending} onClick={() => run(() => generateOzonBarcode(row.id), 'Ozon сгенерировал штрихкод.')}>Штрихкод Ozon</Button>
+            <Button disabled={actionPending} onClick={() => run(() => archiveOzonProduct(row.id, true), 'Товар отправлен в архив Ozon.')}>В архив Ozon</Button>
+            <Button disabled={actionPending} onClick={() => run(() => archiveOzonProduct(row.id, false), 'Товар возвращён из архива.')}>Вернуть из архива</Button>
         </Space>}
         <div style={{ height: 16 }} />
         {!workflow && <Alert showIcon type="warning" message="Товар не сопоставлен с номенклатурой DragonZap." />}

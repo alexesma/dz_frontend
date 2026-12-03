@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Space, Table, Tag, message } from 'antd';
+import { Button, Empty, Space, Table, Tag, message } from 'antd';
 import { getOzonContentRating, getOzonDeliveryMethods, getOzonSellerRating } from '../api/ozon';
 
 const issue = (error) => typeof error.response?.data?.detail === 'string'
@@ -38,7 +38,7 @@ const ratingColor = (value) => {
 export function ContentRating() {
     return <Loader title="Загрузить рейтинг контента" request={getOzonContentRating}>
         {(data) => <Table size="small" rowKey="sku" className="ozon-table" tableLayout="fixed"
-            dataSource={[...data.items].sort((a, b) => Number(a.rating) - Number(b.rating))}
+            dataSource={[...(data.items || [])].sort((a, b) => Number(a.rating) - Number(b.rating))}
             pagination={{ pageSize: 50, hideOnSinglePage: true }}
             columns={[
                 { title: 'Артикул', dataIndex: 'offer_id', width: 240 },
@@ -46,7 +46,7 @@ export function ContentRating() {
                 { title: 'Рейтинг', dataIndex: 'rating', width: 100,
                     render: (value) => <Tag color={ratingColor(value)}>{value ?? '—'}</Tag> },
                 { title: 'Слабые группы',
-                    render: (_, row) => row.groups.filter((group) => Number(group.rating) < 80)
+                    render: (_, row) => (row.groups || []).filter((group) => Number(group.rating) < 80)
                         .map((group) => <Tag key={group.name}>{group.name}: {group.rating}</Tag>) },
             ]} />}
     </Loader>;
@@ -54,7 +54,7 @@ export function ContentRating() {
 
 export function SellerRating() {
     return <Loader title="Загрузить рейтинг продавца" request={getOzonSellerRating}>
-        {(data) => data.groups.map((group) => <Table key={group.name} size="small" className="ozon-table"
+        {(data) => data.groups?.length ? data.groups.map((group) => <Table key={group.name} size="small" className="ozon-table"
             tableLayout="fixed" rowKey="name" title={() => <b>{group.name}</b>}
             dataSource={group.items} pagination={false}
             columns={[
@@ -62,7 +62,7 @@ export function SellerRating() {
                 { title: 'Значение', dataIndex: 'current_value', width: 140 },
                 { title: 'Было', dataIndex: 'past_value', width: 140 },
                 { title: 'Оценка', dataIndex: 'status', width: 140 },
-            ]} />)}
+            ]} />) : <Empty description="Ozon не вернул показатели рейтинга" />}
     </Loader>;
 }
 

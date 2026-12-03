@@ -9,9 +9,10 @@ import OzonReports from './OzonReports';
 import OzonLegalEntityDialog from './OzonLegalEntityDialog';
 import OzonProductCard from './OzonProductCard';
 import OzonProductCreate from './OzonProductCreate';
+import OzonPayout from './OzonPayout';
 import { OzonWorkflowActions, OzonWorkflowDialog } from './OzonWorkflow';
 import {
-    autoMapOzonOffers, changeOzonStock, checkOzonAccess, getOzonFinance, getOzonLabels, getOzonRecords, getOzonStatus, syncOzonRecords,
+    autoMapOzonOffers, changeOzonStock, checkOzonAccess, clearChangedOzonPayout, getOzonFinance, getOzonLabels, getOzonRecords, getOzonStatus, openOzonPdf, syncOzonRecords,
 } from '../api/ozon';
 
 const PAGE_SIZE = 25;
@@ -110,20 +111,13 @@ const rub = (value) => `${value.toLocaleString('ru-RU', { minimumFractionDigits:
 
 // Группируем начисления дня по продаже: сколько продали, сколько ушло на расходы, что получим.
 function groupEntries(entries) {
-    const postingBySku = {};
-    entries.forEach((entry) => {
-        if (entry.posting_number && entry.sku != null) {
-            postingBySku[entry.sku] = postingBySku[entry.sku] === undefined || postingBySku[entry.sku] === entry.posting_number
-                ? entry.posting_number : null;
-        }
-    });
     const groups = new Map();
     entries.forEach((entry) => {
-        const posting = entry.posting_number || (entry.sku != null ? postingBySku[entry.sku] : null);
+        const posting = entry.posting_number;
         const key = posting || (entry.sku != null ? `sku:${entry.sku}` : 'other');
         if (!groups.has(key)) {
             groups.set(key, {
-                key, posting: posting || null, sku: entry.sku ?? null, sale: 0, expense: 0, items: [],
+                key, posting: posting || null, sku: posting ? null : entry.sku ?? null, sale: 0, expense: 0, items: [],
                 title: posting ? posting : (entry.sku != null ? `SKU ${entry.sku} (без отправления)` : 'Прочие расходы'),
             });
         }
@@ -160,7 +154,7 @@ function FinanceEntries({ day, syncedAt }) {
         <Space size="large" wrap style={{ marginBottom: 8 }}>
             <Statistic title="Продано" value={rub(sale)} />
             <Statistic title="Расходы" value={rub(expense)} />
-            <Statistic title="Предположительно получим" value={rub(sale + expense)} />
+            <Statistic title="Итого по начислениям" value={rub(sale + expense)} />
         </Space>
         <Table
             loading={loading}
@@ -174,7 +168,7 @@ function FinanceEntries({ day, syncedAt }) {
                     render: (value, row) => row.sku != null && row.posting ? `${value} · SKU ${row.sku}` : value },
                 { title: 'Продано', dataIndex: 'sale', width: 150, align: 'right', render: rub },
                 { title: 'Расходы на продажу', dataIndex: 'expense', width: 190, align: 'right', render: rub },
-                { title: 'Получим', dataIndex: 'net', width: 150, align: 'right',
+                { title: 'Итого', dataIndex: 'net', width: 150, align: 'right',
                     render: (value) => <b style={{ color: value < 0 ? '#cf1322' : undefined }}>{rub(value)}</b> },
             ]}
             expandable={{
@@ -281,16 +275,17 @@ function columnsFor(dataset, canWrite, setOffer, offers, onPhotos, openCard, ope
     ];
     if (dataset === 'products') return [
         { title: 'Товар', render: (_, row) => <span className="ozon-lines">
-            <span className="ozon-line"><b>{row.id}</b></span>
+            <Button type="link" className="ozon-line" style={{ padding: 0, height: 'auto' }}
+                onClick={() => openCard(row)}><b>{row.id}</b></Button>
             {row.workflow
-                ? <a className="ozon-line" title={row.workflow.name} onClick={() => openCard(row)}>
+                ? <span className="ozon-line" title={row.workflow.name}>
                     <Tag color="blue" style={{ marginInlineEnd: 4 }}>{row.workflow.brand}</Tag>
                     {row.workflow.oem} · {row.workflow.name}
-                </a>
+                </span>
                 : <span className="ozon-line"><Tag color="orange">Не сопоставлено</Tag></span>}
         </span> },
         { title: 'Остатки в Ozon', render: (_, { data }) => <span className="ozon-lines">
-            {data.stocks.map((stock, index) => <span key={index} className="ozon-line">
+            {(data.stocks || []).map((stock, index) => <span key={index} className="ozon-line">
                 {stock.type || stock.source || 'Схема'}: {stock.present ?? '—'} / резерв {stock.reserved ?? '—'}
             </span>)}
         </span> },
@@ -349,6 +344,7 @@ export default function OzonSellerPage() {
     const [creating, setCreating] = useState(false);
     const [card, setCard] = useState(null);
     const [selected, setSelected] = useState([]);
+    const [printing, setPrinting] = useState(false);
     const [entityOpen, setEntityOpen] = useState(false);
     const [workflowSelection, setWorkflowSelection] = useState(null);
     const refresh = () => setRevision((value) => value + 1);
@@ -405,7 +401,7 @@ export default function OzonSellerPage() {
 
     async function openOffer(offerId) {
         try {
-            const { data } = await getOzonRecords('products', { q: offerId, limit: 100 });
+            const { data } = await getOzonRecords('products', { q: offerId, exact: true, limit: 1 });
             const row = data.items.find((item) => item.id === offerId);
             if (row) setCard(row);
             else message.info('Товара нет в загруженных товарах Ozon. Загрузите товары на вкладке «Товары и остатки».');
@@ -414,17 +410,18 @@ export default function OzonSellerPage() {
         }
     }
 
+    const eligibleLabels = result.items.filter((row) => row.status === 'awaiting_deliver' && !row.workflow?.split);
+    const labelNumbers = eligibleLabels.filter((row) => selected.includes(row.id)).map((row) => row.id);
+
     async function printLabels() {
-        const popup = window.open('', '_blank');
+        setPrinting(true);
         try {
-            const { data } = await getOzonLabels(selected);
-            const url = URL.createObjectURL(data);
-            if (popup) popup.location.href = url; else window.location.assign(url);
-            setTimeout(() => URL.revokeObjectURL(url), 60000);
+            await openOzonPdf(getOzonLabels(labelNumbers), 'ozon-labels.pdf');
         } catch (err) {
-            if (popup) popup.close();
             message.error(typeof err.response?.data?.detail === 'string'
                 ? err.response.data.detail : 'Не удалось получить этикетки.');
+        } finally {
+            setPrinting(false);
         }
     }
 
@@ -454,6 +451,8 @@ export default function OzonSellerPage() {
         setStatusFilter('');
         setPeriod(null);
         setSelected([]);
+        setLoading(false);
+        setError('');
     }
 
     const order = dataset === 'fbs' || dataset === 'fbo';
@@ -476,10 +475,28 @@ export default function OzonSellerPage() {
             ) : '—',
         });
     }
+    function clearPayout(period, index, transactionId) {
+        Modal.confirm({
+            title: 'Снять устаревшую связь с банковским поступлением?',
+            content: 'После этого выплату можно сверить повторно. Если выписка уже загружалась в 1С, проверьте её там.',
+            okText: 'Снять связь',
+            cancelText: 'Отмена',
+            onOk: async () => {
+                try {
+                    await clearChangedOzonPayout(period, index, transactionId);
+                    refresh();
+                } catch (err) {
+                    message.error(issue(err));
+                }
+            },
+        });
+    }
+
     let expandable;
     if (dataset === 'cash-flow') expandable = {
         rowExpandable: (row) => row.data.payments?.length > 0 || Object.keys(row.workflow || {}).length > 0,
         expandedRowRender: (row) => <Space direction="vertical">
+            <Button onClick={() => setWorkflowSelection({ type: 'payout-plan', row })}>Сверить выплаты периода</Button>
             {(row.data.payments || []).map((payment, index) => {
                 const match = row.workflow?.[index];
                 return <Space key={index}>
@@ -489,12 +506,16 @@ export default function OzonSellerPage() {
                     </Tag> : <Button onClick={() => setWorkflowSelection({ type: 'payout', row, index })}>
                         Сверить с выпиской
                     </Button>}
+                    {match?.changed && <Button onClick={() => clearPayout(row.id, index, match.transaction_id)}>
+                        Снять связь
+                    </Button>}
                 </Space>;
             })}
             {Object.entries(row.workflow || {}).filter(([index]) => index >= (row.data.payments?.length || 0))
-                .map(([index, match]) => <Tag key={index} color="orange">
-                    Строка исчезла из отчёта · операция #{match.transaction_id}
-                </Tag>)}
+                .map(([index, match]) => <Space key={index}>
+                    <Tag color="orange">Строка исчезла из отчёта · операция #{match.transaction_id}</Tag>
+                    <Button onClick={() => clearPayout(row.id, index, match.transaction_id)}>Снять связь</Button>
+                </Space>)}
         </Space>,
     };
     if (dataset === 'finance') expandable = {
@@ -527,7 +548,7 @@ export default function OzonSellerPage() {
             <Tabs activeKey={dataset} onChange={changeTab} items={TABS.map((tab) => ({
                 ...tab, disabled: syncing && tab.key !== dataset,
             }))} />
-            {dataset === 'reports' ? <OzonReports writesEnabled={configuration.product_writes} /> : <>
+            {dataset === 'reports' ? <OzonReports writesEnabled={configuration.product_writes} fboWritesEnabled={configuration.fbo_writes} /> : <>
             <Space wrap style={{ marginBottom: 16 }}>
                 {dated && <DatePicker.RangePicker
                     value={period}
@@ -536,15 +557,17 @@ export default function OzonSellerPage() {
                     placeholder={dataset === 'finance' ? ['Сегодня', 'Сегодня'] : ['Последние 7 дней', 'По сегодня']}
                 />}
                 {!['stock', 'carriages'].includes(dataset) && <Button type="primary" loading={syncing} onClick={sync}>Загрузить из Ozon</Button>}
-                <Input.Search key={dataset} placeholder={dataset === 'products' ? 'Артикул Ozon' : 'Номер записи'}
-                    allowClear onSearch={(value) => { setQ(value.trim()); setPage(1); }} />
+                <Input.Search key={dataset} placeholder={dataset === 'products' ? 'Артикул Ozon'
+                        : dataset === 'warehouses' ? 'Номер или название склада' : 'Номер записи'}
+                    allowClear onSearch={(value) => { setQ(value.trim()); setPage(1); setSelected([]); }} />
                 {order && <Select allowClear placeholder="Статус" value={statusFilter || undefined}
                     style={{ minWidth: 170 }}
                     options={Object.entries(STATUS).slice(0, 5).map(([value, label]) => ({ value, label }))}
-                    onChange={(value) => { setStatusFilter(value || ''); setPage(1); }} />}
-                {dataset === 'fbs' && <Button disabled={!selected.length || selected.length > 20}
-                    onClick={printLabels}>Этикетки выбранных ({selected.length})</Button>}
-                {dataset === 'products' && <Button onClick={() => setCreating(true)}>Создать товар в Ozon</Button>}
+                    onChange={(value) => { setStatusFilter(value || ''); setPage(1); setSelected([]); }} />}
+                {dataset === 'fbs' && <Button loading={printing} disabled={loading || !labelNumbers.length || labelNumbers.length > 20}
+                    title="До 20 собранных отправлений. Этикетки разделённых отправлений доступны по коробкам."
+                    onClick={printLabels}>Этикетки выбранных ({labelNumbers.length})</Button>}
+                {dataset === 'products' && configuration.product_writes && <Button onClick={() => setCreating(true)}>Создать товар в Ozon</Button>}
                 {dataset === 'products' && <Button loading={mapping} onClick={autoMap}>Сопоставить автоматически</Button>}
                 {['stock', 'carriages'].includes(dataset) && <Button onClick={() => setRevision((value) => value + 1)}>Обновить</Button>}
             </Space>
@@ -565,17 +588,25 @@ export default function OzonSellerPage() {
                 columns={[...columnsFor(dataset, configuration.stock_writes, setOffer, result.offers, setPhotos, setCard, openOffer), ...actions]
                     .map((column) => ({ width: WIDTHS[column.title], ...column }))}
                 expandable={expandable}
-                rowSelection={dataset === 'fbs' ? { selectedRowKeys: selected, onChange: setSelected } : undefined}
+                rowSelection={dataset === 'fbs' ? {
+                    selectedRowKeys: labelNumbers,
+                    onChange: setSelected,
+                    getCheckboxProps: (row) => ({
+                        disabled: loading || row.status !== 'awaiting_deliver' || Boolean(row.workflow?.split),
+                    }),
+                } : undefined}
                 pagination={{
                     current: page, total: result.total, pageSize: PAGE_SIZE,
-                    showSizeChanger: false, onChange: setPage,
+                    showSizeChanger: false, onChange: (value) => { setPage(value); setSelected([]); },
                 }}
             />
             </>}
         </>}
         {workflowSelection?.type === 'kit' && <OzonKitDialog
             row={workflowSelection.row} onClose={() => setWorkflowSelection(null)} refresh={refresh} />}
-        {workflowSelection && workflowSelection.type !== 'kit' && <OzonWorkflowDialog
+        {workflowSelection?.type === 'payout-plan' && <OzonPayout
+            row={workflowSelection.row} onClose={() => setWorkflowSelection(null)} refresh={refresh} />}
+        {workflowSelection && !['kit', 'payout-plan'].includes(workflowSelection.type) && <OzonWorkflowDialog
             selection={workflowSelection} onClose={() => setWorkflowSelection(null)} refresh={refresh} />}
         <Image.PreviewGroup
             items={photos}

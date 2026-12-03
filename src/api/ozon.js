@@ -12,6 +12,26 @@ const blobErrors = (request) => request.catch(async (error) => {
     throw error;
 });
 
+export async function openOzonPdf(request, filename) {
+    const popup = window.open('', '_blank');
+    try {
+        const { data } = await request;
+        const url = URL.createObjectURL(data);
+        if (popup) {
+            popup.location.href = url;
+        } else {
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            link.click();
+        }
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+        popup?.close();
+        throw error;
+    }
+}
+
 export const getOzonStatus = () => api.get('/ozon/status');
 export const checkOzonAccess = () => api.post('/ozon/check');
 export const getOzonRecords = (dataset, params) => api.get(`/ozon/records/${dataset}`, { params });
@@ -70,11 +90,10 @@ export const setOzonPrice = (data) => api.post('/ozon/prices', data);
 export const getOzonCancelReasons = () => api.get('/ozon/cancel-reasons');
 export const cancelOzonPosting = (number, data) =>
     api.post(`/ozon/fbs/${encodeURIComponent(number)}/cancel`, data, { timeout: 60000 });
-export const getOzonTransactions = (params) =>
-    api.get('/ozon/reports/transactions', { params, timeout: 60000 });
 export const getOzonRealization = (params) =>
     api.get('/ozon/reports/realization', { params, timeout: 60000 });
-export const getOzonTurnover = () => api.get('/ozon/reports/turnover', { timeout: 60000 });
+export const getOzonTurnover = (offset) =>
+    api.get('/ozon/reports/turnover', { params: { offset }, timeout: 60000 });
 
 export const archiveOzonProduct = (offer, archive) =>
     api.post(`/ozon/products/${encodeURIComponent(offer)}/archive`, { archive });
@@ -102,9 +121,10 @@ export const getOzonLabels = (numbers) => blobErrors(
 
 export const createOzonReport = (data) => api.post('/ozon/reports/create', data, { timeout: 60000 });
 export const getOzonReportFiles = () => api.get('/ozon/reports/files', { timeout: 60000 });
-export const getOzonRfbsReturns = () => api.get('/ozon/rfbs-returns', { timeout: 60000 });
-export const ozonRfbsAction = (id, action, data) =>
-    api.post(`/ozon/rfbs-returns/${id}/${action}`, data);
+export const getOzonRfbsReturns = (params) => api.get('/ozon/rfbs-returns', { params, timeout: 60000 });
+export const getOzonRfbsReturn = (id) => api.get(`/ozon/rfbs-returns/${encodeURIComponent(id)}`);
+export const ozonRfbsAction = (id, data) =>
+    api.post(`/ozon/rfbs-returns/${encodeURIComponent(id)}/action`, data);
 
 export const getOzonPremium = (section) => api.get(`/ozon/${section}`, { timeout: 60000 });
 export const getOzonChatHistory = (id) =>
@@ -120,3 +140,29 @@ export const decideOzon = (section, id, decision, data) =>
 
 export const getOzonKit = (autopartId) => api.get(`/ozon/kits/${autopartId}`);
 export const deleteOzonKit = (autopartId) => api.delete(`/ozon/kits/${autopartId}`);
+
+export const getOzonFbo = (path, params) => api.get(`/ozon/fbo/${path}`, { params, timeout: 60000 });
+export const postOzonFbo = (path, data) => api.post(`/ozon/fbo/${path}`, data, { timeout: 60000 });
+
+export const getOzonPayoutAccounts = () => api.get('/ozon/payout/bank-accounts');
+export const previewOzonPayoutPlan = (period, data) =>
+    api.post(`/ozon/payout/${encodeURIComponent(period)}/plan`, data);
+export const applyOzonPayoutPlan = (period, data) =>
+    api.post(`/ozon/payout/${encodeURIComponent(period)}/apply`, data);
+export const downloadOzonPayouts = (period, bankAccountId) => blobErrors(
+    api.get(`/ozon/payout/${encodeURIComponent(period)}/bank-export`, {
+        responseType: 'blob', params: { bank_account_id: bankAccountId },
+    }),
+);
+
+export const listOzonRealizationNumbers = (params) =>
+    api.get('/ozon/reports/realization/numbers', { params, timeout: 60000 });
+export const requestOzonRealizationFile = (data) =>
+    api.post('/ozon/reports/realization/files', data, { timeout: 60000 });
+export const getOzonReportFile = (code) =>
+    api.get(`/ozon/reports/files/${encodeURIComponent(code)}`, { timeout: 60000 });
+
+export const clearChangedOzonPayout = (period, index, transactionId) =>
+    api.delete(`/ozon/payout/${encodeURIComponent(period)}/${index}/match`, {
+        params: { transaction_id: transactionId },
+    });

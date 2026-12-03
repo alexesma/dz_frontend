@@ -15,6 +15,7 @@ function Section({ section, hint, columns, reply, writesEnabled }) {
     const [target, setTarget] = useState(null);
     const [history, setHistory] = useState([]);
     const [text, setText] = useState('');
+    const [sending, setSending] = useState(false);
 
     async function load() {
         setLoading(true);
@@ -45,13 +46,16 @@ function Section({ section, hint, columns, reply, writesEnabled }) {
     }
 
     async function send() {
+        setSending(true);
         try {
             const id = target.chat_id || target.id;
-            await sendOzonText(section, id, { text, sku: target.sku ? Number(target.sku) : undefined });
+            await sendOzonText(section, id, { text, sku: target.sku ?? undefined });
             message.success('Отправлено.');
             setTarget(null);
         } catch (err) {
             message.error(issue(err));
+        } finally {
+            setSending(false);
         }
     }
 
@@ -69,8 +73,8 @@ function Section({ section, hint, columns, reply, writesEnabled }) {
             pagination={{ pageSize: 30, hideOnSinglePage: true }}
             columns={[...columns, ...(actionColumn ? [actionColumn] : [])]} />}
         {target && <Modal open title={reply} okText="Отправить" cancelText="Отмена"
-            okButton={{ disabled: !text.trim() || !writesEnabled }}
-            onOk={send} onCancel={() => setTarget(null)}>
+            confirmLoading={sending} okButtonProps={{ disabled: !text.trim() || !writesEnabled }}
+            onOk={send} onCancel={() => { if (!sending) setTarget(null); }}>
             <Space direction="vertical" style={{ width: '100%' }}>
                 {!writesEnabled && <Alert showIcon type="info" message="Отправка отключена на сервере." />}
                 {target.text && <Typography.Paragraph>{target.text}</Typography.Paragraph>}
@@ -86,14 +90,18 @@ function Section({ section, hint, columns, reply, writesEnabled }) {
 
 function Arbitration({ writesEnabled }) {
     const [numbers, setNumbers] = useState([]);
+    const [saving, setSaving] = useState(false);
 
     async function open() {
+        setSaving(true);
         try {
             await openOzonArbitration(numbers);
             message.success('Арбитраж по отправлениям открыт.');
             setNumbers([]);
         } catch (err) {
             message.error(issue(err));
+        } finally {
+            setSaving(false);
         }
     }
 
@@ -103,7 +111,7 @@ function Arbitration({ writesEnabled }) {
         </Typography.Text>
         <Select mode="tags" style={{ width: '100%' }} value={numbers} onChange={setNumbers}
             tokenSeparators={[' ', ',']} placeholder="Номера отправлений" />
-        <Button type="primary" disabled={!writesEnabled || !numbers.length} onClick={open}>Открыть арбитраж</Button>
+        <Button type="primary" loading={saving} disabled={!writesEnabled || !numbers.length} onClick={open}>Открыть арбитраж</Button>
         {!writesEnabled && <Alert showIcon type="info" message="Изменения отключены на сервере." />}
     </Space>;
 }

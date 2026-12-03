@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { searchAutopartsByOem } from '../api/autoparts';
 import {
     createOzonReturn, cancelOzonPosting, getOzonCancelReasons, getOzonCarriageDocument, getOzonLabel, getOzonOfferSuggestions, getOzonPayoutCandidates, getOzonSetup, mapOzonOffer, matchOzonPayout, ozonPostingAction,
+    openOzonPdf,
 } from '../api/ozon';
 
 const titles = {
@@ -26,20 +27,6 @@ async function download(request, filename) {
     link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-// Окно открываем сразу по клику: после ожидания ответа браузер блокирует всплывающие окна.
-async function openPdf(request) {
-    const popup = window.open('', '_blank');
-    try {
-        const { data } = await request;
-        const url = URL.createObjectURL(data);
-        if (popup) popup.location.href = url; else window.location.assign(url);
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (error) {
-        if (popup) popup.close();
-        throw error;
-    }
 }
 
 const LABEL_STATUSES = ['awaiting_deliver'];
@@ -124,7 +111,7 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
     </>;
     const plainLabel = LABEL_STATUSES.includes(row.status) && <Button size="small"
         loading={running === 'print'}
-        onClick={() => run('print', () => openPdf(getOzonLabel(row.id)))}
+        onClick={() => run('print', () => openOzonPdf(getOzonLabel(row.id), `ozon-${row.id}.pdf`))}
     >Печать этикетки</Button>;
     if (!workflow) return <Space direction="vertical" size={4} align="start" className="ozon-actions">
         {row.status === 'awaiting_packaging' && <Button onClick={() => edit({ type: 'import', row })}>
@@ -191,7 +178,7 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
         )
 }>Этикетка PDF</Button>}
         {labelAvailable && <Button loading={running === 'print'}
-            onClick={() => run('print', () => openPdf(getOzonLabel(row.id)))}>Печать этикетки</Button>}
+            onClick={() => run('print', () => openOzonPdf(getOzonLabel(row.id), `ozon-${row.id}.pdf`))}>Печать этикетки</Button>}
         {!workflow.split && !labelAvailable && plainLabel}
         {cancelButton}
         {shipment && !handedOff && !cancelled && (workflow.split || row.status !== 'cancelled') && <Button loading={running === 'confirm'} onClick={() => Modal.confirm({

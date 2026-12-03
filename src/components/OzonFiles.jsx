@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Button, DatePicker, InputNumber, Input, Modal, Popconfirm, Space, Table, Typography, message } from 'antd';
+import { Button, DatePicker, InputNumber, Input, Modal, Select, Space, Table, Typography, message } from 'antd';
 import dayjs from 'dayjs';
 import {
-    createOzonReport, getOzonReportFiles, getOzonRfbsReturns, ozonRfbsAction,
+    createOzonReport, getOzonReportFiles, getOzonRfbsReturn, getOzonRfbsReturns, ozonRfbsAction,
 } from '../api/ozon';
 
 const issue = (error) => typeof error.response?.data?.detail === 'string'
@@ -12,6 +12,7 @@ const issue = (error) => typeof error.response?.data?.detail === 'string'
 export function OzonReportFiles() {
     const [items, setItems] = useState(null);
     const [loading, setLoading] = useState(false);
+    const [creating, setCreating] = useState('');
     const [period, setPeriod] = useState([dayjs().subtract(30, 'day'), dayjs()]);
 
     async function load() {
@@ -27,6 +28,7 @@ export function OzonReportFiles() {
     }
 
     async function create(kind) {
+        setCreating(kind);
         try {
             await createOzonReport({
                 kind, start: period?.[0]?.format('YYYY-MM-DD'), end: period?.[1]?.format('YYYY-MM-DD'),
@@ -35,6 +37,8 @@ export function OzonReportFiles() {
             await load();
         } catch (error) {
             message.error(issue(error));
+        } finally {
+            setCreating('');
         }
     }
 
@@ -42,9 +46,9 @@ export function OzonReportFiles() {
         <Space wrap>
             <DatePicker.RangePicker value={period} onChange={setPeriod}
                 disabledDate={(value) => value.isAfter(dayjs(), 'day')} />
-            <Button onClick={() => create('postings')}>Отчёт по отправлениям</Button>
-            <Button onClick={() => create('products')}>Отчёт по товарам</Button>
-            <Button onClick={() => create('marked')}>Продажи с маркировкой (за месяц начала периода)</Button>
+            <Button loading={creating === 'postings'} disabled={Boolean(creating) || !period} onClick={() => create('postings')}>Отчёт по отправлениям</Button>
+            <Button loading={creating === 'products'} disabled={Boolean(creating)} onClick={() => create('products')}>Отчёт по товарам</Button>
+            <Button loading={creating === 'marked'} disabled={Boolean(creating) || !period} onClick={() => create('marked')}>Продажи с маркировкой (за месяц начала периода)</Button>
             <Button type="primary" loading={loading} onClick={load}>Обновить список</Button>
         </Space>
         <Typography.Text type="secondary">Ozon формирует отчёт не мгновенно. Готовый файл скачивается по ссылке.</Typography.Text>
@@ -65,16 +69,19 @@ export function OzonReportFiles() {
 
 export function RfbsReturns({ writesEnabled }) {
     const [items, setItems] = useState(null);
+    const [nextId, setNextId] = useState(null);
     const [loading, setLoading] = useState(false);
-    const [rejecting, setRejecting] = useState(null);
-    const [form, setForm] = useState({ comment: '', reason: null });
-    const [refund, setRefund] = useState(null);
+    const [target, setTarget] = useState(null);
+    const [details, setDetails] = useState(null);
+    const [form, setForm] = useState({});
+    const [saving, setSaving] = useState(false);
 
-    async function load() {
+    async function load(lastId) {
         setLoading(true);
         try {
-            const { data } = await getOzonRfbsReturns();
-            setItems(data.items);
+            const { data } = await getOzonRfbsReturns(lastId ? { last_id: lastId } : {});
+            setItems((previous) => lastId ? [...previous, ...data.items] : data.items);
+            setNextId(data.next_id);
         } catch (error) {
             message.error(issue(error));
         } finally {
@@ -82,45 +89,72 @@ export function RfbsReturns({ writesEnabled }) {
         }
     }
 
-    async function act(id, action, data = {}) {
+    async function open(row) {
+        setTarget(row.id);
+        setDetails(null);
+        setForm({});
         try {
-            await ozonRfbsAction(id, action, data);
-            message.success('Ozon принял команду.');
-            setRejecting(null);
-            await load();
+            const { data } = await getOzonRfbsReturn(row.id);
+            setDetails(data);
         } catch (error) {
             message.error(issue(error));
+            setTarget(null);
         }
     }
 
+    async function act() {
+        setSaving(true);
+        try {
+            await ozonRfbsAction(target, form);
+            message.success('Ozon принял команду.');
+            setTarget(null);
+            await load();
+        } catch (error) {
+            message.error(issue(error));
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    const rejection = [-1, -10].includes(form.id);
+    const compensation = form.id === 1020;
+    const valid = form.id != null && (!rejection || (form.rejection_reason_id && form.comment?.trim()))
+        && (!compensation || Number(form.compensation_amount) > 0);
     return <Space direction="vertical" style={{ width: '100%' }}>
-        <Button type="primary" loading={loading} onClick={load}>Загрузить возвраты rFBS</Button>
-        <Typography.Text type="secondary">Возвраты отправлений, которые доставляет сам продавец. Для доставки Ozon список пуст.</Typography.Text>
+        <Button type="primary" loading={loading} onClick={() => load()}>Загрузить возвраты rFBS</Button>
+        <Typography.Text type="secondary">Возвраты отправлений, которые доставляет сам продавец.</Typography.Text>
         {items && <Table size="small" rowKey="id" className="ozon-table" tableLayout="fixed"
-            dataSource={items} pagination={{ pageSize: 30, hideOnSinglePage: true }}
+            dataSource={items} pagination={{ pageSize: 25, hideOnSinglePage: true }}
             columns={[
                 { title: 'Возврат', dataIndex: 'number', width: 160, render: (v, row) => v || row.id },
                 { title: 'Отправление', dataIndex: 'posting_number', width: 200 },
                 { title: 'Товар', dataIndex: 'product' },
                 { title: 'Статус', dataIndex: 'state', width: 200 },
-                ...(writesEnabled ? [{ title: 'Действия', width: 330, render: (_, row) => <Space>
-                    <Button size="small" onClick={() => act(row.id, 'receive')}>Принять товар</Button>
-                    <Button size="small" onClick={() => setRejecting(row)}>Отклонить</Button>
-                    <Popconfirm title="Вернуть деньги покупателю?" description={<InputNumber min={0} precision={2}
-                        value={refund} onChange={setRefund} placeholder="Сумма, пусто — полная" />}
-                    onConfirm={() => act(row.id, 'money', refund ? { refund_amount: String(refund) } : {})}>
-                        <Button size="small">Вернуть деньги</Button>
-                    </Popconfirm>
-                </Space> }] : []),
+                ...(writesEnabled ? [{ title: 'Действия', width: 200, render: (_, row) =>
+                    <Button size="small" disabled={Boolean(target)} onClick={() => open(row)}>Открыть заявку</Button>,
+                }] : []),
             ]} />}
-        {rejecting && <Modal open title="Отклонить возврат" okText="Отклонить" cancelText="Отмена"
-            onCancel={() => setRejecting(null)}
-            onOk={() => act(rejecting.id, 'reject', { comment: form.comment, rejection_reason_id: form.reason })}>
+        {nextId && <Button loading={loading} onClick={() => load(nextId)}>Загрузить ещё</Button>}
+        {target && <Modal open title="Действие по возврату rFBS" okText="Отправить в Ozon" cancelText="Отмена"
+            confirmLoading={saving} okButtonProps={{ disabled: !valid }}
+            closable={Boolean(details) && !saving} maskClosable={false}
+            cancelButtonProps={{ disabled: !details || saving }}
+            onCancel={() => { if (details && !saving) setTarget(null); }} onOk={act}>
             <Space direction="vertical" style={{ width: '100%' }}>
-                <InputNumber style={{ width: '100%' }} placeholder="ID причины отказа Ozon" value={form.reason}
-                    onChange={(value) => setForm({ ...form, reason: value })} />
-                <Input.TextArea rows={4} placeholder="Комментарий покупателю" value={form.comment}
-                    onChange={(event) => setForm({ ...form, comment: event.target.value })} />
+                <Select style={{ width: '100%' }} placeholder="Выберите действие" loading={!details}
+                    notFoundContent="Ozon не предлагает действий для этой заявки"
+                    value={form.id} onChange={(id) => setForm({ id })}
+                    options={details?.actions.map(({ id, name }) => ({ value: id, label: name }))} />
+                {rejection && <Select style={{ width: '100%' }} placeholder="Причина отклонения"
+                    value={form.rejection_reason_id}
+                    onChange={(id) => setForm({ ...form, rejection_reason_id: id })}
+                    options={details?.reasons.map(({ id, name }) => ({ value: id, label: name }))} />}
+                {compensation && <InputNumber stringMode min="0.01" precision={2}
+                    style={{ width: '100%' }} placeholder="Сумма частичной компенсации"
+                    value={form.compensation_amount}
+                    onChange={(value) => setForm({ ...form, compensation_amount: value })} />}
+                {form.id != null && <Input.TextArea rows={3} maxLength={1000} placeholder="Комментарий"
+                    value={form.comment} onChange={(event) => setForm({ ...form, comment: event.target.value })} />}
             </Space>
         </Modal>}
     </Space>;

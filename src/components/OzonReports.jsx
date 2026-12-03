@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { Alert, Button, DatePicker, Descriptions, InputNumber, Select, Space, Table, Tabs, Typography, message } from 'antd';
+import { Alert, Button, Collapse, DatePicker, Descriptions, InputNumber, Select, Space, Table, Tabs, Typography, message } from 'antd';
 import dayjs from 'dayjs';
 import {
     activateOzonAction, deactivateOzonAction, getOzonActionProducts, getOzonActions,
-    getOzonRealization, getOzonSupplies, getOzonTurnover,
+    getOzonRealization, getOzonTurnover,
 } from '../api/ozon';
 import { OzonReportFiles, RfbsReturns } from './OzonFiles';
 import OzonExtras from './OzonExtras';
+import OzonFbo from './OzonFbo';
+import OzonRealizationFiles from './OzonRealizationFiles';
 import OzonPremium from './OzonPremium';
 import { ContentRating, DeliveryMethods, SellerRating } from './OzonInsights';
 
@@ -41,11 +43,12 @@ function Realization() {
     return <Space direction="vertical" style={{ width: '100%' }}>
         <Space wrap>
             <Select value={month} onChange={setMonth} style={{ width: 140 }}
-                options={Array.from({ length: 12 }, (_, i) => ({ value: i + 1, label: dayjs().month(i).format('MMMM') }))} />
+                options={Array.from({ length: 12 }, (_, i) => ({ value: i + 1, label: dayjs().startOf('year').month(i).format('MMMM') }))} />
             <InputNumber value={year} min={2020} max={2100} onChange={setYear} />
-            <Button type="primary" loading={loading} onClick={load}>Показать отчёт</Button>
+            <Button type="primary" loading={loading} disabled={!year} onClick={load}>Показать отчёт</Button>
         </Space>
-        <Typography.Text type="secondary">Отчёт о реализации Ozon формируется после закрытия месяца.</Typography.Text>
+        <Alert showIcon type="info" message="Отчёты, сформированные с 1 ноября 2026 года, доступны в кабинете Ozon."
+            description="Здесь можно просмотреть архивные данные, которые Ozon ещё возвращает по прежнему формату." />
         {data && <Table size="small" rowKey="row_number" className="ozon-table" tableLayout="fixed"
             dataSource={data.items} pagination={{ pageSize: 50, hideOnSinglePage: true }}
             columns={[
@@ -61,10 +64,10 @@ function Turnover() {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(false);
 
-    async function load() {
+    async function load(offset = 0) {
         setLoading(true);
         try {
-            const { data: result } = await getOzonTurnover();
+            const { data: result } = await getOzonTurnover(offset);
             setData(result);
         } catch (error) {
             message.error(issue(error));
@@ -74,9 +77,13 @@ function Turnover() {
     }
 
     return <Space direction="vertical" style={{ width: '100%' }}>
-        <Button type="primary" loading={loading} onClick={load}>Загрузить остатки и оборачиваемость</Button>
-        {data && data.total_skus > 100 && <Alert showIcon type="info"
-            message={`Показаны первые 100 из ${data.total_skus} товаров.`} />}
+        <Button type="primary" loading={loading} onClick={() => load()}>Загрузить остатки и оборачиваемость</Button>
+        {data?.total_skus > 100 && <Space wrap>
+            <Typography.Text>Товары {data.offset + 1}–{data.offset + data.loaded_skus} из {data.total_skus}</Typography.Text>
+            <Button disabled={loading || data.offset === 0} onClick={() => load(data.offset - 100)}>Предыдущие</Button>
+            <Button disabled={loading || data.offset + data.loaded_skus >= data.total_skus}
+                onClick={() => load(data.offset + 100)}>Следующие</Button>
+        </Space>}
         {data && <Table size="small" rowKey={(row, index) => `${row.sku}-${row.warehouse}-${index}`}
             className="ozon-table" tableLayout="fixed" dataSource={data.items} pagination={{ pageSize: 50, hideOnSinglePage: true }}
             columns={[
@@ -88,34 +95,6 @@ function Turnover() {
                 { title: 'Продаж в день', dataIndex: 'ads', align: 'right', width: 110, render: amount },
                 { title: 'Хватит дней', dataIndex: 'idc', align: 'right', width: 110, render: amount },
                 { title: 'Оборачиваемость', dataIndex: 'turnover_grade', width: 140 },
-            ]} />}
-    </Space>;
-}
-
-function Supplies() {
-    const [items, setItems] = useState(null);
-    const [loading, setLoading] = useState(false);
-    async function load() {
-        setLoading(true);
-        try {
-            const { data } = await getOzonSupplies();
-            setItems(data.items);
-        } catch (error) {
-            message.error(issue(error));
-        } finally {
-            setLoading(false);
-        }
-    }
-    return <Space direction="vertical" style={{ width: '100%' }}>
-        <Button type="primary" loading={loading} onClick={load}>Загрузить заявки на поставку FBO</Button>
-        {items && <Table size="small" rowKey="id" className="ozon-table" tableLayout="fixed" dataSource={items}
-            pagination={{ pageSize: 25, hideOnSinglePage: true }}
-            columns={[
-                { title: 'Заявка', dataIndex: 'number', width: 160 },
-                { title: 'Статус', dataIndex: 'state', width: 260 },
-                { title: 'Создана', dataIndex: 'created', width: 160 },
-                { title: 'Поставок', dataIndex: 'supplies', width: 90, align: 'right' },
-                { title: 'Склад отгрузки', dataIndex: 'warehouse' },
             ]} />}
     </Space>;
 }
@@ -204,11 +183,14 @@ function Actions({ writesEnabled }) {
     </Space>;
 }
 
-export default function OzonReports({ writesEnabled }) {
+export default function OzonReports({ writesEnabled, fboWritesEnabled }) {
     return <Tabs items={[
-        { key: 'realization', label: 'Реализация', children: <Realization /> },
+        { key: 'realization', label: 'Реализация', children: <>
+            <OzonRealizationFiles kind="realization" />
+            <Collapse style={{ marginTop: 16 }} items={[{ key: 'archive', label: 'Архивный отчёт', children: <Realization /> }]} />
+        </> },
         { key: 'turnover', label: 'Остатки и оборачиваемость', children: <Turnover /> },
-        { key: 'supplies', label: 'Поставки FBO', children: <Supplies /> },
+        { key: 'supplies', label: 'Поставки FBO', children: <OzonFbo writesEnabled={fboWritesEnabled} /> },
         { key: 'actions', label: 'Акции', children: <Actions writesEnabled={writesEnabled} /> },
         { key: 'files', label: 'Файлы отчётов', children: <OzonReportFiles /> },
         { key: 'rfbs', label: 'Возвраты rFBS', children: <RfbsReturns writesEnabled={writesEnabled} /> },
