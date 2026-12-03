@@ -5,6 +5,7 @@ import {
     activateOzonAction, deactivateOzonAction, getOzonActionProducts, getOzonActions,
     getOzonRealization, getOzonSupplies, getOzonTransactions, getOzonTurnover,
 } from '../api/ozon';
+import { OzonReportFiles, RfbsReturns } from './OzonFiles';
 import { ContentRating, DeliveryMethods, SellerRating } from './OzonInsights';
 
 const issue = (error) => typeof error.response?.data?.detail === 'string'
@@ -266,6 +267,8 @@ export default function OzonReports({ writesEnabled }) {
         { key: 'turnover', label: 'Остатки и оборачиваемость', children: <Turnover /> },
         { key: 'supplies', label: 'Поставки FBO', children: <Supplies /> },
         { key: 'actions', label: 'Акции', children: <Actions writesEnabled={writesEnabled} /> },
+        { key: 'files', label: 'Файлы отчётов', children: <OzonReportFiles /> },
+        { key: 'rfbs', label: 'Возвраты rFBS', children: <RfbsReturns writesEnabled={writesEnabled} /> },
         { key: 'content', label: 'Рейтинг контента', children: <ContentRating /> },
         { key: 'seller', label: 'Рейтинг продавца', children: <SellerRating /> },
         { key: 'delivery', label: 'Способы доставки', children: <DeliveryMethods /> },

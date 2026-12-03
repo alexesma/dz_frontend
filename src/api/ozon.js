@@ -84,3 +84,9 @@ export const getOzonLabels = (numbers) =>
     api.get('/ozon/labels', {
         responseType: 'blob', params: { numbers }, paramsSerializer: { indexes: null },
     });
+
+export const createOzonReport = (data) => api.post('/ozon/reports/create', data, { timeout: 60000 });
+export const getOzonReportFiles = () => api.get('/ozon/reports/files', { timeout: 60000 });
+export const getOzonRfbsReturns = () => api.get('/ozon/rfbs-returns', { timeout: 60000 });
+export const ozonRfbsAction = (id, action, data) =>
+    api.post(`/ozon/rfbs-returns/${id}/${action}`, data);
