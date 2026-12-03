@@ -32,7 +32,10 @@ function DataView({ data }) {
             columns={keys.map((key) => ({ title: key, dataIndex: key, ellipsis: true }))} />;
     }
     return <Descriptions size="small" bordered column={1}>
-        {flatten(data).map((row) => <Descriptions.Item key={row.key} label={row.key}>{row.value}</Descriptions.Item>)}
+        {flatten(data).map((row) => <Descriptions.Item key={row.key} label={row.key}>
+            {/^https:\/\//.test(row.value)
+                ? <a href={row.value} target="_blank" rel="noreferrer">{row.value}</a> : row.value}
+        </Descriptions.Item>)}
     </Descriptions>;
 }
 
@@ -147,6 +150,10 @@ export default function OzonExtras({ writesEnabled }) {
             kind="monthyear" hint="Детализация реализации по отправлениям, нужна для сверки с УНФ." /> },
         { key: 'buyout', label: 'Выкуп', children: <Report section="buyout" kind="period"
             hint="Какие товары реально выкуплены за период." /> },
+        { key: 'compensation', label: 'Компенсации', children: <Report section="compensation" kind="month"
+            hint="Что Ozon компенсировал продавцу за месяц (потери, повреждения). Если пришла ссылка, скачайте файл." /> },
+        { key: 'decompensation', label: 'Декомпенсации', children: <Report section="decompensation" kind="month"
+            hint="Что Ozon удержал с продавца обратно за месяц." /> },
         { key: 'discounts', label: 'Скидки покупателей', children: <Decisions section="discount-requests"
             title="Загрузить заявки на скидку" idKey="id" approve="Согласовать" reject="Отклонить" priced
             writesEnabled={writesEnabled}
