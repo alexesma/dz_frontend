@@ -41,10 +41,11 @@ function Report({ section, kind, hint }) {
     const [month, setMonth] = useState(dayjs().subtract(1, 'month'));
     const [data, setData] = useState(undefined);
     const [loading, setLoading] = useState(false);
+    const [search, setSearch] = useState('');
 
     async function load() {
         setLoading(true);
-        const params = kind === 'period'
+        const params = kind === 'search' ? { search } : kind === 'period'
             ? { start: period?.[0]?.format('YYYY-MM-DD'), end: period?.[1]?.format('YYYY-MM-DD') }
             : kind === 'month'
                 ? { month: month?.format('YYYY-MM') }
@@ -63,6 +64,8 @@ function Report({ section, kind, hint }) {
         <Space wrap>
             {kind === 'period' && <DatePicker.RangePicker value={period} onChange={setPeriod}
                 disabledDate={(value) => value.isAfter(dayjs(), 'day')} />}
+            {kind === 'search' && <Input value={search} placeholder="Название склада" style={{ width: 240 }}
+                onChange={(event) => setSearch(event.target.value)} />}
             {['month', 'monthyear'].includes(kind) && <DatePicker picker="month" value={month} onChange={setMonth} />}
             <Button type="primary" loading={loading} onClick={load}>Показать</Button>
         </Space>
@@ -152,6 +155,10 @@ export default function OzonExtras({ writesEnabled }) {
             title="Загрузить заявки на отмену" idKey="cancellation_id" approve="Одобрить" reject="Отклонить"
             writesEnabled={writesEnabled}
             columns={['cancellation_id', 'posting_number', 'state', 'cancellation_initiator', 'created_at']} /> },
+        { key: 'seller', label: 'Данные компании', children: <Report section="seller-info" kind="none"
+            hint="Информация о продавце из Ozon: компания, ИНН, подписка." /> },
+        { key: 'fbo-warehouses', label: 'Склады FBO', children: <Report section="fbo-warehouses" kind="search"
+            hint="Склады Ozon для поставок. Можно искать по названию." /> },
         { key: 'limits', label: 'Лимиты товаров', children: <Report section="product-limits" kind="none"
             hint="Сколько карточек можно создать и обновить за день." /> },
     ]} />;
