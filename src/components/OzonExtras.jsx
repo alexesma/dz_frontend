@@ -23,20 +23,34 @@ function flatten(value, prefix = '', rows = []) {
     return rows;
 }
 
-// Схема ответов этих методов Ozon заранее не фиксируется, поэтому показываем как есть.
+// Схема ответов этих методов Ozon заранее не фиксируется, поэтому показываем как есть:
+// списки объектов таблицей, остальное парами «поле — значение».
+function ObjectTable({ rows }) {
+    const keys = [...new Set(rows.flatMap((row) => Object.keys(row).filter((key) => scalar(row[key]))))];
+    return <Table size="small" className="ozon-table" dataSource={rows} rowKey={(_, index) => index}
+        pagination={{ pageSize: 50, hideOnSinglePage: true }} scroll={{ x: true }}
+        columns={keys.map((key) => ({ title: key, dataIndex: key, ellipsis: true }))} />;
+}
+
+const isRows = (value) => Array.isArray(value) && value.length > 0
+    && value.every((row) => row && typeof row === 'object' && !Array.isArray(row));
+
 function DataView({ data }) {
-    if (Array.isArray(data) && data.length && data.every((row) => row && typeof row === 'object')) {
-        const keys = [...new Set(data.flatMap((row) => Object.keys(row).filter((key) => scalar(row[key]))))];
-        return <Table size="small" className="ozon-table" dataSource={data} rowKey={(_, index) => index}
-            pagination={{ pageSize: 50, hideOnSinglePage: true }} scroll={{ x: true }}
-            columns={keys.map((key) => ({ title: key, dataIndex: key, ellipsis: true }))} />;
-    }
-    return <Descriptions size="small" bordered column={1}>
-        {flatten(data).map((row) => <Descriptions.Item key={row.key} label={row.key}>
-            {/^https:\/\//.test(row.value)
-                ? <a href={row.value} target="_blank" rel="noreferrer">{row.value}</a> : row.value}
-        </Descriptions.Item>)}
-    </Descriptions>;
+    if (isRows(data)) return <ObjectTable rows={data} />;
+    const lists = Object.entries(data).filter(([, value]) => isRows(value));
+    const rest = Object.fromEntries(Object.entries(data).filter(([, value]) => !isRows(value)));
+    return <Space direction="vertical" style={{ width: '100%' }}>
+        {Object.keys(rest).length > 0 && <Descriptions size="small" bordered column={1}>
+            {flatten(rest).map((row) => <Descriptions.Item key={row.key} label={row.key}>
+                {/^https:\/\//.test(row.value)
+                    ? <a href={row.value} target="_blank" rel="noreferrer">Скачать файл</a> : row.value}
+            </Descriptions.Item>)}
+        </Descriptions>}
+        {lists.map(([name, rows]) => <div key={name}>
+            <Typography.Text strong>{name} ({rows.length})</Typography.Text>
+            <ObjectTable rows={rows} />
+        </div>)}
+    </Space>;
 }
 
 function Report({ section, kind, hint }) {
@@ -124,7 +138,7 @@ function Decisions({ section, title, idKey, approve, reject, columns, writesEnab
         {items && items.length > 0 && <Table size="small" className="ozon-table" dataSource={items}
             rowKey={(row, index) => row[idKey] ?? index} scroll={{ x: true }}
             pagination={{ pageSize: 30, hideOnSinglePage: true }}
-            columns={[...columns.map((key) => ({ title: key, dataIndex: key, ellipsis: true,
+            columns={[...columns.map(([key, title]) => ({ title, dataIndex: key, ellipsis: true,
                 render: (value) => scalar(value) ? value : JSON.stringify(value) })), ...(actions ? [actions] : [])]} />}
         {target && <Modal open title={approve} okText="Подтвердить" cancelText="Отмена"
             onCancel={() => setTarget(null)}
@@ -157,11 +171,14 @@ export default function OzonExtras({ writesEnabled }) {
         { key: 'discounts', label: 'Скидки покупателей', children: <Decisions section="discount-requests"
             title="Загрузить заявки на скидку" idKey="id" approve="Согласовать" reject="Отклонить" priced
             writesEnabled={writesEnabled}
-            columns={['id', 'sku', 'requested_price', 'base_price', 'original_price', 'user_comment', 'created_at', 'end_at']} /> },
+            columns={[['offer_id', 'Артикул'], ['customer_name', 'Покупатель'], ['requested_price', 'Просит цену'],
+                ['base_price', 'Базовая цена'], ['discount_percent', 'Скидка, %'], ['user_comment', 'Комментарий'],
+                ['created_at', 'Создана'], ['end_at', 'Действует до']]} /> },
         { key: 'cancellations', label: 'Отмены rFBS', children: <Decisions section="cancellations"
             title="Загрузить заявки на отмену" idKey="cancellation_id" approve="Одобрить" reject="Отклонить"
             writesEnabled={writesEnabled}
-            columns={['cancellation_id', 'posting_number', 'state', 'cancellation_initiator', 'created_at']} /> },
+            columns={[['cancellation_id', 'Заявка'], ['posting_number', 'Отправление'], ['state', 'Статус'],
+                ['cancellation_initiator', 'Инициатор'], ['created_at', 'Создана']]} /> },
         { key: 'seller', label: 'Данные компании', children: <Report section="seller-info" kind="none"
             hint="Информация о продавце из Ozon: компания, ИНН, подписка." /> },
         { key: 'fbo-warehouses', label: 'Склады FBO', children: <Report section="fbo-warehouses" kind="search"

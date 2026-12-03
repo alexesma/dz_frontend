@@ -61,7 +61,7 @@ export function SellerRating() {
                 { title: 'Показатель', dataIndex: 'name' },
                 { title: 'Значение', dataIndex: 'current_value', width: 140 },
                 { title: 'Было', dataIndex: 'past_value', width: 140 },
-                { title: 'Оценка', dataIndex: 'rating', width: 140 },
+                { title: 'Оценка', dataIndex: 'status', width: 140 },
             ]} />)}
     </Loader>;
 }

@@ -359,7 +359,7 @@ export default function OzonSellerPage() {
     }, []);
 
     useEffect(() => {
-        if (!configured) return;
+        if (!configured || dataset === 'reports') return;
         let active = true;
         setLoading(true);
         setError('');
