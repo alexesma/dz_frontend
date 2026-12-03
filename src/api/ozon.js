@@ -90,3 +90,10 @@ export const getOzonReportFiles = () => api.get('/ozon/reports/files', { timeout
 export const getOzonRfbsReturns = () => api.get('/ozon/rfbs-returns', { timeout: 60000 });
 export const ozonRfbsAction = (id, action, data) =>
     api.post(`/ozon/rfbs-returns/${id}/${action}`, data);
+
+export const getOzonPremium = (section) => api.get(`/ozon/${section}`, { timeout: 60000 });
+export const getOzonChatHistory = (id) =>
+    api.get(`/ozon/chats/${encodeURIComponent(id)}/history`, { timeout: 60000 });
+export const sendOzonText = (section, id, data) =>
+    api.post(`/ozon/${section}/${encodeURIComponent(id)}/${section === 'chats' ? 'send' : 'answer'}`, data);
+export const openOzonArbitration = (numbers) => api.post('/ozon/arbitration', { numbers });
