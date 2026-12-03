@@ -1,5 +1,17 @@
 import api from '../api';
 
+// Ответ-ошибка при responseType 'blob' приходит Blob'ом: разбираем его, чтобы показать причину.
+const blobErrors = (request) => request.catch(async (error) => {
+    if (error.response?.data instanceof Blob) {
+        try {
+            error.response.data = JSON.parse(await error.response.data.text());
+        } catch {
+            // оставляем как есть
+        }
+    }
+    throw error;
+});
+
 export const getOzonStatus = () => api.get('/ozon/status');
 export const checkOzonAccess = () => api.post('/ozon/check');
 export const getOzonRecords = (dataset, params) => api.get(`/ozon/records/${dataset}`, { params });
@@ -13,10 +25,11 @@ export const getOzonSetup = (q) => api.get('/ozon/setup', { params: { q } });
 export const mapOzonOffer = (offer, data) => api.put(`/ozon/offers/${encodeURIComponent(offer)}`, data);
 export const ozonPostingAction = (number, action, data) =>
     api.post(`/ozon/fbs/${encodeURIComponent(number)}/${action}`, data, { timeout: 115000 });
-export const getOzonLabel = (number, boxId) =>
+export const getOzonLabel = (number, boxId) => blobErrors(
     api.get(`/ozon/fbs/${encodeURIComponent(number)}/label`, {
         responseType: 'blob', params: { box_id: boxId },
-    });
+    }),
+);
 export const createOzonReturn = (number) =>
     api.post(`/ozon/returns/${encodeURIComponent(number)}/draft`);
 export const matchOzonPayout = (period, index, data) =>
@@ -27,8 +40,9 @@ export const getOzonPayoutCandidates = (period, index, payerInn) =>
         params: { payer_inn: payerInn },
     });
 
-export const getOzonCarriageDocument = (key) =>
-    api.get(`/ozon/carriages/${encodeURIComponent(key)}/document`, { responseType: 'blob' });
+export const getOzonCarriageDocument = (key) => blobErrors(
+    api.get(`/ozon/carriages/${encodeURIComponent(key)}/document`, { responseType: 'blob' }),
+);
 
 export const findOzonTypes = (q) => api.get('/ozon/catalog/types', { params: { q } });
 export const getOzonAttributes = (categoryId, typeId) =>
@@ -80,10 +94,11 @@ export const generateOzonBarcode = (offer) =>
     api.post(`/ozon/barcodes/${encodeURIComponent(offer)}`);
 export const getOzonSellerRating = () => api.get('/ozon/seller-rating', { timeout: 60000 });
 export const getOzonDeliveryMethods = () => api.get('/ozon/delivery-methods', { timeout: 60000 });
-export const getOzonLabels = (numbers) =>
+export const getOzonLabels = (numbers) => blobErrors(
     api.get('/ozon/labels', {
         responseType: 'blob', params: { numbers }, paramsSerializer: { indexes: null },
-    });
+    }),
+);
 
 export const createOzonReport = (data) => api.post('/ozon/reports/create', data, { timeout: 60000 });
 export const getOzonReportFiles = () => api.get('/ozon/reports/files', { timeout: 60000 });

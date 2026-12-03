@@ -415,13 +415,16 @@ export default function OzonSellerPage() {
     }
 
     async function printLabels() {
+        const popup = window.open('', '_blank');
         try {
             const { data } = await getOzonLabels(selected);
             const url = URL.createObjectURL(data);
-            window.open(url, '_blank', 'noopener');
+            if (popup) popup.location.href = url; else window.location.assign(url);
             setTimeout(() => URL.revokeObjectURL(url), 60000);
-        } catch {
-            message.error('Не удалось получить этикетки: отправления должны быть готовы к отгрузке.');
+        } catch (err) {
+            if (popup) popup.close();
+            message.error(typeof err.response?.data?.detail === 'string'
+                ? err.response.data.detail : 'Не удалось получить этикетки.');
         }
     }
 

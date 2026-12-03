@@ -28,14 +28,21 @@ async function download(request, filename) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// Окно открываем сразу по клику: после ожидания ответа браузер блокирует всплывающие окна.
 async function openPdf(request) {
-    const { data } = await request;
-    const url = URL.createObjectURL(data);
-    window.open(url, '_blank', 'noopener');
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const popup = window.open('', '_blank');
+    try {
+        const { data } = await request;
+        const url = URL.createObjectURL(data);
+        if (popup) popup.location.href = url; else window.location.assign(url);
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+        if (popup) popup.close();
+        throw error;
+    }
 }
 
-const LABEL_STATUSES = ['awaiting_deliver', 'acceptance_in_progress', 'delivering', 'delivered'];
+const LABEL_STATUSES = ['awaiting_deliver'];
 
 function CancelDialog({ row, onClose, refresh }) {
     const [reasons, setReasons] = useState([]);
@@ -130,7 +137,7 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
         && row.status === 'awaiting_packaging' && workflow.state !== 'pending';
     const handedOff = workflow.state === 'handoff';
     const cancelled = workflow.state === 'cancelled';
-    const labelAvailable = shipment && !workflow.split && ['awaiting_deliver', 'acceptance_in_progress', 'delivering', 'delivered'].includes(row.status);
+    const labelAvailable = shipment && !workflow.split && LABEL_STATUSES.includes(row.status);
     return <Space direction="vertical" size={4} align="start" className="ozon-actions">
         {row.status === 'awaiting_packaging' && ['pending', 'marks_pending'].includes(workflow.state) && <Button
             loading={running === 'reopen'}
