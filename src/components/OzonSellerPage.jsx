@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
     Alert, Button, Card, DatePicker, Form, Image, Input, InputNumber, Modal,
-    Select, Space, Table, Tabs, Tag, Typography, message,
+    Select, Space, Statistic, Table, Tabs, Tag, Typography, message,
 } from 'antd';
 import dayjs from 'dayjs';
 import OzonKitDialog from './OzonKitDialog';
@@ -100,6 +100,41 @@ function formatMoney(value) {
     return [value.amount, value.currency_code || value.currency].filter((part) => part != null).join(' ');
 }
 
+const SALE_LABEL = 'Стоимость товара';
+const toNumber = (value) => {
+    const raw = value != null && typeof value === 'object' ? value.amount : value;
+    const number = Number(raw);
+    return Number.isFinite(number) ? number : 0;
+};
+const rub = (value) => `${value.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽`;
+
+// Группируем начисления дня по продаже: сколько продали, сколько ушло на расходы, что получим.
+function groupEntries(entries) {
+    const postingBySku = {};
+    entries.forEach((entry) => {
+        if (entry.posting_number && entry.sku != null) {
+            postingBySku[entry.sku] = postingBySku[entry.sku] === undefined || postingBySku[entry.sku] === entry.posting_number
+                ? entry.posting_number : null;
+        }
+    });
+    const groups = new Map();
+    entries.forEach((entry) => {
+        const posting = entry.posting_number || (entry.sku != null ? postingBySku[entry.sku] : null);
+        const key = posting || (entry.sku != null ? `sku:${entry.sku}` : 'other');
+        if (!groups.has(key)) {
+            groups.set(key, {
+                key, posting: posting || null, sku: entry.sku ?? null, sale: 0, expense: 0, items: [],
+                title: posting ? posting : (entry.sku != null ? `SKU ${entry.sku} (без отправления)` : 'Прочие расходы'),
+            });
+        }
+        const group = groups.get(key);
+        const amount = toNumber(entry.amount);
+        if (entry.label === SALE_LABEL) group.sale += amount; else group.expense += amount;
+        group.items.push({ ...entry, number: amount });
+    });
+    return [...groups.values()].map((group) => ({ ...group, net: group.sale + group.expense }));
+}
+
 function FinanceEntries({ day, syncedAt }) {
     const [entries, setEntries] = useState([]);
     const [error, setError] = useState('');
@@ -118,19 +153,40 @@ function FinanceEntries({ day, syncedAt }) {
         return () => { active = false; };
     }, [day, syncedAt]);
     if (error) return <Alert showIcon type="error" message={error} />;
-    return <Table
-        loading={loading}
-        size="small"
-        rowKey="index"
-        dataSource={entries.map((data, index) => ({ index, ...data }))}
-        pagination={{ pageSize: 10, hideOnSinglePage: true }}
-        columns={[
-            { title: 'Отправление', dataIndex: 'posting_number' },
-            { title: 'SKU', dataIndex: 'sku' },
-            { title: 'Тип', dataIndex: 'label' },
-            { title: 'Сумма', dataIndex: 'amount', render: formatMoney },
-        ]}
-    />;
+    const groups = groupEntries(entries);
+    const sale = groups.reduce((sum, group) => sum + group.sale, 0);
+    const expense = groups.reduce((sum, group) => sum + group.expense, 0);
+    return <>
+        <Space size="large" wrap style={{ marginBottom: 8 }}>
+            <Statistic title="Продано" value={rub(sale)} />
+            <Statistic title="Расходы" value={rub(expense)} />
+            <Statistic title="Предположительно получим" value={rub(sale + expense)} />
+        </Space>
+        <Table
+            loading={loading}
+            size="small"
+            rowKey="key"
+            tableLayout="fixed"
+            dataSource={groups}
+            pagination={{ pageSize: 10, hideOnSinglePage: true }}
+            columns={[
+                { title: 'Продажа', dataIndex: 'title', ellipsis: true,
+                    render: (value, row) => row.sku != null && row.posting ? `${value} · SKU ${row.sku}` : value },
+                { title: 'Продано', dataIndex: 'sale', width: 150, align: 'right', render: rub },
+                { title: 'Расходы на продажу', dataIndex: 'expense', width: 190, align: 'right', render: rub },
+                { title: 'Получим', dataIndex: 'net', width: 150, align: 'right',
+                    render: (value) => <b style={{ color: value < 0 ? '#cf1322' : undefined }}>{rub(value)}</b> },
+            ]}
+            expandable={{
+                expandedRowRender: (group) => <Table size="small" pagination={false} rowKey={(item, index) => index}
+                    dataSource={group.items} showHeader={false}
+                    columns={[
+                        { dataIndex: 'label' },
+                        { dataIndex: 'number', width: 150, align: 'right', render: rub },
+                    ]} />,
+            }}
+        />
+    </>;
 }
 
 function StockDialog({ offer, onClose, onSaved }) {
