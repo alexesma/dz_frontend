@@ -49,7 +49,7 @@ const issue = (error) => {
         : 'Не удалось выполнить запрос. Проверьте соединение и повторите.';
 };
 
-function PostingProducts({ products, offers, onPhotos }) {
+function PostingProducts({ products, offers, onPhotos, onOpen }) {
     return <div className="ozon-lines">
         {(products || []).map((product, index) => {
             const mapped = offers?.[product.offer_id];
@@ -57,11 +57,11 @@ function PostingProducts({ products, offers, onPhotos }) {
                 + (typeof product.price !== 'object' && product.currency_code ? ` ${product.currency_code}` : '');
             return <div key={`${product.offer_id}-${index}`} className="ozon-product">
                 <div className="ozon-line">
-                    <b>{product.offer_id}</b>
+                    <a onClick={() => onOpen(product.offer_id)} title="Открыть карточку товара"><b>{product.offer_id}</b></a>
                     {mapped && <Tag color="blue" style={{ marginLeft: 6, marginInlineEnd: 0 }}>{mapped.brand} {mapped.oem}</Tag>}
                 </div>
                 <div className="ozon-line ozon-muted" title={product.name}>
-                    {product.name} · {product.quantity} шт.{price && ` · ${price}`}
+                    <a onClick={() => onOpen(product.offer_id)}>{product.name}</a> · {product.quantity} шт.{price && ` · ${price}`}
                     {product.images?.length > 0 && <>{' · '}<a onClick={() => onPhotos(product.images)}>Фото ({product.images.length})</a></>}
                 </div>
             </div>;
@@ -192,7 +192,7 @@ function StockDialog({ offer, onClose, onSaved }) {
     </Modal>;
 }
 
-function columnsFor(dataset, canWrite, setOffer, offers, onPhotos, openCard) {
+function columnsFor(dataset, canWrite, setOffer, offers, onPhotos, openCard, openOffer) {
     const id = { title: 'Номер', dataIndex: 'id' };
     const status = { title: 'Статус', dataIndex: 'status', render: (value) => value ? <Tag>{STATUS[value] || value}</Tag> : '—' };
     const synced = { title: 'Обновлено', dataIndex: 'synced_at', render: (value) => <Moment value={value} /> };
@@ -201,7 +201,7 @@ function columnsFor(dataset, canWrite, setOffer, offers, onPhotos, openCard) {
         { title: 'Заказ', dataIndex: ['data', 'order_number'] },
         status,
         { title: 'Товары', render: (_, { data }) => <PostingProducts
-            products={data.products} offers={offers} onPhotos={onPhotos} /> },
+            products={data.products} offers={offers} onPhotos={onPhotos} onOpen={openOffer} /> },
         { title: 'Создано', render: (_, { data }) => <Moment value={data.in_process_at || data.created_at} /> },
         { title: 'Отгрузка', dataIndex: ['data', 'shipment_date'], render: (value) => <Moment value={value} /> },
         synced,
@@ -344,6 +344,17 @@ export default function OzonSellerPage() {
         }
     }
 
+    async function openOffer(offerId) {
+        try {
+            const { data } = await getOzonRecords('products', { q: offerId, limit: 100 });
+            const row = data.items.find((item) => item.id === offerId);
+            if (row) setCard(row);
+            else message.info('Товара нет в загруженных товарах Ozon. Загрузите товары на вкладке «Товары и остатки».');
+        } catch (err) {
+            message.error(issue(err));
+        }
+    }
+
     async function autoMap() {
         setMapping(true);
         try {
@@ -474,7 +485,7 @@ export default function OzonSellerPage() {
                 className="ozon-table"
                 size="small"
                 tableLayout="fixed"
-                columns={[...columnsFor(dataset, configuration.stock_writes, setOffer, result.offers, setPhotos, setCard), ...actions]
+                columns={[...columnsFor(dataset, configuration.stock_writes, setOffer, result.offers, setPhotos, setCard, openOffer), ...actions]
                     .map((column) => ({ width: WIDTHS[column.title], ...column }))}
                 expandable={expandable}
                 pagination={{

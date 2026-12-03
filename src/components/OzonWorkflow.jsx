@@ -28,6 +28,15 @@ async function download(request, filename) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+async function openPdf(request) {
+    const { data } = await request;
+    const url = URL.createObjectURL(data);
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+const LABEL_STATUSES = ['awaiting_deliver', 'acceptance_in_progress', 'delivering', 'delivered'];
+
 export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh }) {
     const [running, setRunning] = useState('');
     const workflow = row.workflow;
@@ -67,9 +76,15 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
         ))}
     >Документы PDF</Button>;
     if (dataset !== 'fbs') return null;
-    if (!workflow) return row.status === 'awaiting_packaging' && <Button
-        onClick={() => edit({ type: 'import', row })}
-    >Создать складской заказ</Button>;
+    const plainLabel = LABEL_STATUSES.includes(row.status) && <Button size="small"
+        loading={running === 'print'}
+        onClick={() => run('print', () => openPdf(getOzonLabel(row.id)))}
+    >Печать этикетки</Button>;
+    if (!workflow) return <Space direction="vertical" size={4} align="start" className="ozon-actions">
+        {row.status === 'awaiting_packaging' && <Button onClick={() => edit({ type: 'import', row })}>
+            Создать складской заказ</Button>}
+        {plainLabel}
+    </Space>;
     const shipment = workflow.shipment_id;
     const assemble = configuration.fbs_assembly && shipment
         && row.status === 'awaiting_packaging' && workflow.state !== 'pending';
@@ -128,6 +143,9 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
             'label', () => download(getOzonLabel(row.id), `ozon-${row.id}.pdf`),
         )
 }>Этикетка PDF</Button>}
+        {labelAvailable && <Button loading={running === 'print'}
+            onClick={() => run('print', () => openPdf(getOzonLabel(row.id)))}>Печать этикетки</Button>}
+        {!workflow.split && !labelAvailable && plainLabel}
         {shipment && !handedOff && !cancelled && (workflow.split || row.status !== 'cancelled') && <Button loading={running === 'confirm'} onClick={() => Modal.confirm({
             title: 'Подтвердить передачу и провести реализацию?',
             content: 'DragonZap сверит актуальный статус, состав отправления и коды с Ozon. Проведение спишет товар.',
