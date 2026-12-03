@@ -165,7 +165,7 @@ export default function OzonExtras({ writesEnabled }) {
         { key: 'seller', label: 'Данные компании', children: <Report section="seller-info" kind="none"
             hint="Информация о продавце из Ozon: компания, ИНН, подписка." /> },
         { key: 'fbo-warehouses', label: 'Склады FBO', children: <Report section="fbo-warehouses" kind="search"
-            hint="Склады Ozon для поставок. Можно искать по названию." /> },
+            hint="Склады Ozon для поставок. Введите не менее 4 символов названия." /> },
         { key: 'limits', label: 'Лимиты товаров', children: <Report section="product-limits" kind="none"
             hint="Сколько карточек можно создать и обновить за день." /> },
     ]} />;
