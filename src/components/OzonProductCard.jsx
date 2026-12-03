@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Descriptions, Image, InputNumber, Modal, Space, Spin, Tag, Typography, message } from 'antd';
 import { getAutopartDetail } from '../api/autoparts';
-import { getOzonPrices, setOzonPrice } from '../api/ozon';
+import { archiveOzonProduct, getOzonPrices, sendOzonPhotos, setOzonPrice } from '../api/ozon';
 
 const problem = (error) => typeof error.response?.data?.detail === 'string'
     ? error.response.data.detail
@@ -30,6 +30,15 @@ export default function OzonProductCard({ row, onClose, writesEnabled }) {
             .catch(() => { if (active) setPrice({}); });
         return () => { active = false; };
     }, [row.id]);
+
+    async function run(action, success) {
+        try {
+            await action();
+            message.success(success);
+        } catch (error) {
+            message.error(problem(error));
+        }
+    }
 
     async function savePrice() {
         setSaving(true);
@@ -76,6 +85,12 @@ export default function OzonProductCard({ row, onClose, writesEnabled }) {
                 </Space>
             </Descriptions.Item>}
         </Descriptions>
+        {writesEnabled && <Space style={{ marginTop: 12 }} wrap>
+            {workflow && <Button onClick={() => run(() => sendOzonPhotos(row.id), 'Фото из DragonZap отправлены в Ozon.')}>
+                Отправить фото из DragonZap</Button>}
+            <Button onClick={() => run(() => archiveOzonProduct(row.id, true), 'Товар отправлен в архив Ozon.')}>В архив Ozon</Button>
+            <Button onClick={() => run(() => archiveOzonProduct(row.id, false), 'Товар возвращён из архива.')}>Вернуть из архива</Button>
+        </Space>}
         <div style={{ height: 16 }} />
         {!workflow && <Alert showIcon type="warning" message="Товар не сопоставлен с номенклатурой DragonZap." />}
         {error && <Alert showIcon type="error" message={error} />}

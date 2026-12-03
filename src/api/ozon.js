@@ -61,3 +61,14 @@ export const getOzonTransactions = (params) =>
 export const getOzonRealization = (params) =>
     api.get('/ozon/reports/realization', { params, timeout: 60000 });
 export const getOzonTurnover = () => api.get('/ozon/reports/turnover', { timeout: 60000 });
+
+export const archiveOzonProduct = (offer, archive) =>
+    api.post(`/ozon/products/${encodeURIComponent(offer)}/archive`, { archive });
+export const sendOzonPhotos = (offer) =>
+    api.post(`/ozon/photos/${encodeURIComponent(offer)}`, null, { timeout: 60000 });
+export const getOzonSupplies = () => api.get('/ozon/supplies', { timeout: 60000 });
+export const getOzonActions = () => api.get('/ozon/actions', { timeout: 60000 });
+export const getOzonActionProducts = (id, candidates) =>
+    api.get(`/ozon/actions/${id}/products`, { params: { candidates }, timeout: 60000 });
+export const activateOzonAction = (id, data) => api.post(`/ozon/actions/${id}/activate`, data);
+export const deactivateOzonAction = (id, data) => api.post(`/ozon/actions/${id}/deactivate`, data);

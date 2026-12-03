@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { Alert, Button, DatePicker, Descriptions, InputNumber, Select, Space, Table, Tabs, Typography, message } from 'antd';
 import dayjs from 'dayjs';
-import { getOzonRealization, getOzonTransactions, getOzonTurnover } from '../api/ozon';
+import {
+    activateOzonAction, deactivateOzonAction, getOzonActionProducts, getOzonActions,
+    getOzonRealization, getOzonSupplies, getOzonTransactions, getOzonTurnover,
+} from '../api/ozon';
 
 const issue = (error) => typeof error.response?.data?.detail === 'string'
     ? error.response.data.detail
@@ -143,10 +146,124 @@ function Turnover() {
     </Space>;
 }
 
-export default function OzonReports() {
+function Supplies() {
+    const [items, setItems] = useState(null);
+    const [loading, setLoading] = useState(false);
+    async function load() {
+        setLoading(true);
+        try {
+            const { data } = await getOzonSupplies();
+            setItems(data.items);
+        } catch (error) {
+            message.error(issue(error));
+        } finally {
+            setLoading(false);
+        }
+    }
+    return <Space direction="vertical" style={{ width: '100%' }}>
+        <Button type="primary" loading={loading} onClick={load}>Загрузить заявки на поставку FBO</Button>
+        {items && <Table size="small" rowKey="id" className="ozon-table" tableLayout="fixed" dataSource={items}
+            pagination={{ pageSize: 25, hideOnSinglePage: true }}
+            columns={[
+                { title: 'Заявка', dataIndex: 'number', width: 160 },
+                { title: 'Статус', dataIndex: 'state', width: 260 },
+                { title: 'Создана', dataIndex: 'created', width: 160 },
+                { title: 'Поставок', dataIndex: 'supplies', width: 90, align: 'right' },
+                { title: 'Склад отгрузки', dataIndex: 'warehouse' },
+            ]} />}
+    </Space>;
+}
+
+function ActionProducts({ action, candidates, writesEnabled }) {
+    const [items, setItems] = useState(null);
+    const [loading, setLoading] = useState(false);
+    const [prices, setPrices] = useState({});
+    async function load() {
+        setLoading(true);
+        try {
+            const { data } = await getOzonActionProducts(action.id, candidates);
+            setItems(data.items);
+        } catch (error) {
+            message.error(issue(error));
+        } finally {
+            setLoading(false);
+        }
+    }
+    async function change(row) {
+        try {
+            const body = { offer_id: row.offer_id, price: String(prices[row.id] ?? row.max_action_price ?? ''), stock: row.stock || 0 };
+            if (candidates) await activateOzonAction(action.id, body);
+            else await deactivateOzonAction(action.id, body);
+            message.success(candidates ? 'Товар добавлен в акцию.' : 'Товар убран из акции.');
+            load();
+        } catch (error) {
+            message.error(issue(error));
+        }
+    }
+    return <Space direction="vertical" style={{ width: '100%' }}>
+        <Button loading={loading} onClick={load}>{candidates ? 'Показать кандидатов' : 'Показать участников'}</Button>
+        {items && <Table size="small" rowKey="id" className="ozon-table" tableLayout="fixed" dataSource={items}
+            pagination={{ pageSize: 25, hideOnSinglePage: true }}
+            columns={[
+                { title: 'Артикул', dataIndex: 'offer_id', width: 220, render: (value) => value || '—' },
+                { title: 'Цена', dataIndex: 'price', align: 'right', width: 100, render: amount },
+                { title: 'Цена по акции', dataIndex: 'action_price', align: 'right', width: 120, render: amount },
+                { title: 'Макс. цена по акции', dataIndex: 'max_action_price', align: 'right', width: 150, render: amount },
+                ...(writesEnabled ? [{ title: '', render: (_, row) => row.offer_id && <Space>
+                    {candidates && <InputNumber size="small" min={1} precision={2} placeholder="Цена"
+                        value={prices[row.id] ?? (Number(row.max_action_price) || undefined)}
+                        onChange={(value) => setPrices((current) => ({ ...current, [row.id]: value }))} />}
+                    <Button size="small" danger={!candidates} onClick={() => change(row)}>
+                        {candidates ? 'Добавить' : 'Убрать'}</Button>
+                </Space> }] : []),
+            ]} />}
+    </Space>;
+}
+
+function Actions({ writesEnabled }) {
+    const [items, setItems] = useState(null);
+    const [selected, setSelected] = useState(null);
+    const [loading, setLoading] = useState(false);
+    async function load() {
+        setLoading(true);
+        try {
+            const { data } = await getOzonActions();
+            setItems(data.items);
+        } catch (error) {
+            message.error(issue(error));
+        } finally {
+            setLoading(false);
+        }
+    }
+    return <Space direction="vertical" style={{ width: '100%' }}>
+        <Button type="primary" loading={loading} onClick={load}>Загрузить акции Ozon</Button>
+        {items && <Table size="small" rowKey="id" className="ozon-table" tableLayout="fixed" dataSource={items}
+            pagination={false}
+            onRow={(row) => ({ onClick: () => setSelected(row), style: { cursor: 'pointer' } })}
+            columns={[
+                { title: 'Акция', dataIndex: 'title' },
+                { title: 'Тип', dataIndex: 'action_type', width: 160 },
+                { title: 'С', dataIndex: 'date_start', width: 160 },
+                { title: 'По', dataIndex: 'date_end', width: 160 },
+                { title: 'Участвуют', dataIndex: 'participating_products_count', align: 'right', width: 100 },
+                { title: 'Кандидатов', dataIndex: 'potential_products_count', align: 'right', width: 100 },
+            ]} />}
+        {selected && <>
+            <Typography.Title level={5}>{selected.title}</Typography.Title>
+            <Tabs key={selected.id} items={[
+                { key: 'in', label: 'Участвуют', children: <ActionProducts action={selected} candidates={false} writesEnabled={writesEnabled} /> },
+                { key: 'out', label: 'Кандидаты', children: <ActionProducts action={selected} candidates writesEnabled={writesEnabled} /> },
+            ]} />
+        </>}
+    </Space>;
+}
+
+export default function OzonReports({ writesEnabled }) {
     return <Tabs items={[
         { key: 'transactions', label: 'Транзакции', children: <Transactions /> },
         { key: 'realization', label: 'Реализация', children: <Realization /> },
         { key: 'turnover', label: 'Остатки и оборачиваемость', children: <Turnover /> },
+        { key: 'supplies', label: 'Поставки FBO', children: <Supplies /> },
+        { key: 'actions', label: 'Акции', children: <Actions writesEnabled={writesEnabled} /> },
     ]} />;
 }

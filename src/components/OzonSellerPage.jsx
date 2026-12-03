@@ -455,7 +455,7 @@ export default function OzonSellerPage() {
             <Tabs activeKey={dataset} onChange={changeTab} items={TABS.map((tab) => ({
                 ...tab, disabled: syncing && tab.key !== dataset,
             }))} />
-            {dataset === 'reports' ? <OzonReports /> : <>
+            {dataset === 'reports' ? <OzonReports writesEnabled={configuration.product_writes} /> : <>
             <Space wrap style={{ marginBottom: 16 }}>
                 {dated && <DatePicker.RangePicker
                     value={period}
