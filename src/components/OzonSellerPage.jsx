@@ -364,7 +364,7 @@ export default function OzonSellerPage() {
             const url = URL.createObjectURL(data);
             window.open(url, '_blank', 'noopener');
             setTimeout(() => URL.revokeObjectURL(url), 60000);
-        } catch (err) {
+        } catch {
             message.error('Не удалось получить этикетки: отправления должны быть готовы к отгрузке.');
         }
     }
