@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Alert, Descriptions, Image, Modal, Space, Spin, Tag, Typography } from 'antd';
+import { Alert, Button, Descriptions, Image, InputNumber, Modal, Space, Spin, Tag, Typography, message } from 'antd';
 import { getAutopartDetail } from '../api/autoparts';
+import { getOzonPrices, setOzonPrice } from '../api/ozon';
 
-export default function OzonProductCard({ row, onClose }) {
+const problem = (error) => typeof error.response?.data?.detail === 'string'
+    ? error.response.data.detail
+    : 'Не удалось выполнить запрос.';
+
+export default function OzonProductCard({ row, onClose, writesEnabled }) {
+    const [price, setPrice] = useState(null);
+    const [newPrice, setNewPrice] = useState(null);
+    const [saving, setSaving] = useState(false);
     const [detail, setDetail] = useState(null);
     const [error, setError] = useState('');
     const workflow = row.workflow;
@@ -15,6 +23,27 @@ export default function OzonProductCard({ row, onClose }) {
             .catch(() => { if (active) setError('Не удалось загрузить карточку номенклатуры.'); });
         return () => { active = false; };
     }, [workflow?.autopart_id]);
+
+    useEffect(() => {
+        let active = true;
+        getOzonPrices([row.id]).then(({ data }) => { if (active) setPrice(data.items[0] || {}); })
+            .catch(() => { if (active) setPrice({}); });
+        return () => { active = false; };
+    }, [row.id]);
+
+    async function savePrice() {
+        setSaving(true);
+        try {
+            await setOzonPrice({ offer_id: row.id, price: String(newPrice) });
+            message.success('Ozon принял новую цену.');
+            setPrice((current) => ({ ...current, price: String(newPrice) }));
+            setNewPrice(null);
+        } catch (error) {
+            message.error(problem(error));
+        } finally {
+            setSaving(false);
+        }
+    }
 
     return <Modal open width={720} footer={null} onCancel={onClose}
         title={workflow ? `${workflow.brand} ${workflow.oem} · ${workflow.name}` : row.id}>
@@ -35,6 +64,17 @@ export default function OzonProductCard({ row, onClose }) {
                 </div>)}
             </Descriptions.Item>}
             {workflow?.published_stock != null && <Descriptions.Item label="Передано в Ozon">{workflow.published_stock}</Descriptions.Item>}
+        </Descriptions>
+        <div style={{ height: 16 }} />
+        <Descriptions size="small" column={2} bordered title="Цена">
+            <Descriptions.Item label="В Ozon">{price ? (price.price ?? '—') : <Spin size="small" />}</Descriptions.Item>
+            <Descriptions.Item label="Розница DragonZap">{detail?.retail_price ?? '—'}</Descriptions.Item>
+            {writesEnabled && <Descriptions.Item label="Новая цена" span={2}>
+                <Space>
+                    <InputNumber min={1} precision={2} value={newPrice} onChange={setNewPrice} addonAfter="₽" />
+                    <Button type="primary" disabled={!newPrice} loading={saving} onClick={savePrice}>Установить в Ozon</Button>
+                </Space>
+            </Descriptions.Item>}
         </Descriptions>
         <div style={{ height: 16 }} />
         {!workflow && <Alert showIcon type="warning" message="Товар не сопоставлен с номенклатурой DragonZap." />}

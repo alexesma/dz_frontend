@@ -3,7 +3,7 @@ import { Alert, Button, Form, Input, InputNumber, Modal, Select, Space, Tag, mes
 import { Link } from 'react-router-dom';
 import { searchAutopartsByOem } from '../api/autoparts';
 import {
-    createOzonReturn, getOzonCarriageDocument, getOzonLabel, getOzonOfferSuggestions, getOzonPayoutCandidates, getOzonSetup, mapOzonOffer, matchOzonPayout, ozonPostingAction,
+    createOzonReturn, cancelOzonPosting, getOzonCancelReasons, getOzonCarriageDocument, getOzonLabel, getOzonOfferSuggestions, getOzonPayoutCandidates, getOzonSetup, mapOzonOffer, matchOzonPayout, ozonPostingAction,
 } from '../api/ozon';
 
 const titles = {
@@ -37,8 +37,42 @@ async function openPdf(request) {
 
 const LABEL_STATUSES = ['awaiting_deliver', 'acceptance_in_progress', 'delivering', 'delivered'];
 
+function CancelDialog({ row, onClose, refresh }) {
+    const [reasons, setReasons] = useState([]);
+    const [reason, setReason] = useState(null);
+    const [text, setText] = useState('');
+    const [saving, setSaving] = useState(false);
+    useEffect(() => {
+        getOzonCancelReasons().then(({ data }) => setReasons(data.items)).catch((error) => message.error(errorText(error)));
+    }, []);
+    async function cancel() {
+        setSaving(true);
+        try {
+            await cancelOzonPosting(row.id, { reason_id: reason, message: text });
+            message.success('Отправление отменено в Ozon.');
+            refresh();
+            onClose();
+        } catch (error) {
+            message.error(errorText(error));
+        } finally {
+            setSaving(false);
+        }
+    }
+    return <Modal open title={`Отменить отправление ${row.id} в Ozon`} okText="Отменить отправление"
+        okButtonProps={{ danger: true, disabled: !reason }} cancelText="Назад" confirmLoading={saving}
+        onOk={cancel} onCancel={onClose}>
+        <Alert showIcon type="warning" style={{ marginBottom: 12 }}
+            message="Отмена необратима. Покупатель получит уведомление, Ozon может учесть отмену в рейтинге." />
+        <Select style={{ width: '100%', marginBottom: 12 }} placeholder="Причина отмены" value={reason}
+            onChange={setReason} options={reasons.map((item) => ({ value: item.id, label: item.title }))} />
+        <Input.TextArea rows={2} maxLength={255} placeholder="Комментарий (если Ozon требует для причины)"
+            value={text} onChange={(event) => setText(event.target.value)} />
+    </Modal>;
+}
+
 export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh }) {
     const [running, setRunning] = useState('');
+    const [cancelling, setCancelling] = useState(false);
     const workflow = row.workflow;
     const run = async (name, action, success) => {
         setRunning(name);
@@ -76,6 +110,11 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
         ))}
     >Документы PDF</Button>;
     if (dataset !== 'fbs') return null;
+    const cancelButton = configuration.fbs_assembly
+        && ['awaiting_packaging', 'awaiting_deliver'].includes(row.status) && <>
+        <Button size="small" danger onClick={() => setCancelling(true)}>Отменить в Ozon</Button>
+        {cancelling && <CancelDialog row={row} onClose={() => setCancelling(false)} refresh={refresh} />}
+    </>;
     const plainLabel = LABEL_STATUSES.includes(row.status) && <Button size="small"
         loading={running === 'print'}
         onClick={() => run('print', () => openPdf(getOzonLabel(row.id)))}
@@ -84,6 +123,7 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
         {row.status === 'awaiting_packaging' && <Button onClick={() => edit({ type: 'import', row })}>
             Создать складской заказ</Button>}
         {plainLabel}
+        {cancelButton}
     </Space>;
     const shipment = workflow.shipment_id;
     const assemble = configuration.fbs_assembly && shipment
@@ -146,6 +186,7 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
         {labelAvailable && <Button loading={running === 'print'}
             onClick={() => run('print', () => openPdf(getOzonLabel(row.id)))}>Печать этикетки</Button>}
         {!workflow.split && !labelAvailable && plainLabel}
+        {cancelButton}
         {shipment && !handedOff && !cancelled && (workflow.split || row.status !== 'cancelled') && <Button loading={running === 'confirm'} onClick={() => Modal.confirm({
             title: 'Подтвердить передачу и провести реализацию?',
             content: 'DragonZap сверит актуальный статус, состав отправления и коды с Ozon. Проведение спишет товар.',

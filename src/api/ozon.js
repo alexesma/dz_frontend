@@ -49,3 +49,15 @@ export const saveOzonKit = (autopartId, data) => api.put(`/ozon/kits/${autopartI
 
 export const getOzonLegalEntity = () => api.get('/ozon/legal-entity');
 export const saveOzonLegalEntity = (data) => api.put('/ozon/legal-entity', data);
+
+export const getOzonPrices = (offerIds) =>
+    api.get('/ozon/prices', { params: { offer_ids: offerIds }, paramsSerializer: { indexes: null } });
+export const setOzonPrice = (data) => api.post('/ozon/prices', data);
+export const getOzonCancelReasons = () => api.get('/ozon/cancel-reasons');
+export const cancelOzonPosting = (number, data) =>
+    api.post(`/ozon/fbs/${encodeURIComponent(number)}/cancel`, data, { timeout: 60000 });
+export const getOzonTransactions = (params) =>
+    api.get('/ozon/reports/transactions', { params, timeout: 60000 });
+export const getOzonRealization = (params) =>
+    api.get('/ozon/reports/realization', { params, timeout: 60000 });
+export const getOzonTurnover = () => api.get('/ozon/reports/turnover', { timeout: 60000 });

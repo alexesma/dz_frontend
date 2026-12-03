@@ -5,6 +5,7 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import OzonKitDialog from './OzonKitDialog';
+import OzonReports from './OzonReports';
 import OzonLegalEntityDialog from './OzonLegalEntityDialog';
 import OzonProductCard from './OzonProductCard';
 import OzonProductCreate from './OzonProductCreate';
@@ -24,6 +25,7 @@ const TABS = [
     { key: 'finance', label: 'Начисления' },
     { key: 'cash-flow', label: 'Движение денег' },
     { key: 'stock', label: 'Журнал остатков' },
+    { key: 'reports', label: 'Отчёты Ozon' },
 ];
 const STATUS = {
     awaiting_packaging: 'Ожидает сборки',
@@ -453,6 +455,7 @@ export default function OzonSellerPage() {
             <Tabs activeKey={dataset} onChange={changeTab} items={TABS.map((tab) => ({
                 ...tab, disabled: syncing && tab.key !== dataset,
             }))} />
+            {dataset === 'reports' ? <OzonReports /> : <>
             <Space wrap style={{ marginBottom: 16 }}>
                 {dated && <DatePicker.RangePicker
                     value={period}
@@ -493,6 +496,7 @@ export default function OzonSellerPage() {
                     showSizeChanger: false, onChange: setPage,
                 }}
             />
+            </>}
         </>}
         {workflowSelection?.type === 'kit' && <OzonKitDialog
             row={workflowSelection.row} onClose={() => setWorkflowSelection(null)} refresh={refresh} />}
@@ -503,7 +507,8 @@ export default function OzonSellerPage() {
             preview={{ visible: photos.length > 0, onVisibleChange: (visible) => { if (!visible) setPhotos([]); } }}
         />
         {entityOpen && <OzonLegalEntityDialog onClose={() => setEntityOpen(false)} />}
-        {card && <OzonProductCard row={card} onClose={() => setCard(null)} />}
+        {card && <OzonProductCard row={card} writesEnabled={configuration?.product_writes}
+            onClose={() => setCard(null)} />}
         {creating && <OzonProductCreate writesEnabled={configuration?.product_writes}
             onClose={() => setCreating(false)} />}
         {offer && <StockDialog offer={offer} onClose={() => setOffer(null)}
