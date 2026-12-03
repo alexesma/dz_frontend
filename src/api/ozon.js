@@ -72,3 +72,15 @@ export const getOzonActionProducts = (id, candidates) =>
     api.get(`/ozon/actions/${id}/products`, { params: { candidates }, timeout: 60000 });
 export const activateOzonAction = (id, data) => api.post(`/ozon/actions/${id}/activate`, data);
 export const deactivateOzonAction = (id, data) => api.post(`/ozon/actions/${id}/deactivate`, data);
+
+export const getOzonContentRating = () => api.get('/ozon/content-rating', { timeout: 60000 });
+export const updateOzonContent = (offer, data) =>
+    api.post(`/ozon/content/${encodeURIComponent(offer)}`, data);
+export const generateOzonBarcode = (offer) =>
+    api.post(`/ozon/barcodes/${encodeURIComponent(offer)}`);
+export const getOzonSellerRating = () => api.get('/ozon/seller-rating', { timeout: 60000 });
+export const getOzonDeliveryMethods = () => api.get('/ozon/delivery-methods', { timeout: 60000 });
+export const getOzonLabels = (numbers) =>
+    api.get('/ozon/labels', {
+        responseType: 'blob', params: { numbers }, paramsSerializer: { indexes: null },
+    });

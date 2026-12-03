@@ -11,7 +11,7 @@ import OzonProductCard from './OzonProductCard';
 import OzonProductCreate from './OzonProductCreate';
 import { OzonWorkflowActions, OzonWorkflowDialog } from './OzonWorkflow';
 import {
-    autoMapOzonOffers, changeOzonStock, checkOzonAccess, getOzonFinance, getOzonRecords, getOzonStatus, syncOzonRecords,
+    autoMapOzonOffers, changeOzonStock, checkOzonAccess, getOzonFinance, getOzonLabels, getOzonRecords, getOzonStatus, syncOzonRecords,
 } from '../api/ozon';
 
 const PAGE_SIZE = 25;
@@ -292,6 +292,7 @@ export default function OzonSellerPage() {
     const [mapping, setMapping] = useState(false);
     const [creating, setCreating] = useState(false);
     const [card, setCard] = useState(null);
+    const [selected, setSelected] = useState([]);
     const [entityOpen, setEntityOpen] = useState(false);
     const [workflowSelection, setWorkflowSelection] = useState(null);
     const refresh = () => setRevision((value) => value + 1);
@@ -357,6 +358,17 @@ export default function OzonSellerPage() {
         }
     }
 
+    async function printLabels() {
+        try {
+            const { data } = await getOzonLabels(selected);
+            const url = URL.createObjectURL(data);
+            window.open(url, '_blank', 'noopener');
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+        } catch (err) {
+            message.error('Не удалось получить этикетки: отправления должны быть готовы к отгрузке.');
+        }
+    }
+
     async function autoMap() {
         setMapping(true);
         try {
@@ -382,6 +394,7 @@ export default function OzonSellerPage() {
         setQ('');
         setStatusFilter('');
         setPeriod(null);
+        setSelected([]);
     }
 
     const order = dataset === 'fbs' || dataset === 'fbo';
@@ -470,6 +483,8 @@ export default function OzonSellerPage() {
                     style={{ minWidth: 170 }}
                     options={Object.entries(STATUS).slice(0, 5).map(([value, label]) => ({ value, label }))}
                     onChange={(value) => { setStatusFilter(value || ''); setPage(1); }} />}
+                {dataset === 'fbs' && <Button disabled={!selected.length || selected.length > 20}
+                    onClick={printLabels}>Этикетки выбранных ({selected.length})</Button>}
                 {dataset === 'products' && <Button onClick={() => setCreating(true)}>Создать товар в Ozon</Button>}
                 {dataset === 'products' && <Button loading={mapping} onClick={autoMap}>Сопоставить автоматически</Button>}
                 {['stock', 'carriages'].includes(dataset) && <Button onClick={() => setRevision((value) => value + 1)}>Обновить</Button>}
@@ -491,6 +506,7 @@ export default function OzonSellerPage() {
                 columns={[...columnsFor(dataset, configuration.stock_writes, setOffer, result.offers, setPhotos, setCard, openOffer), ...actions]
                     .map((column) => ({ width: WIDTHS[column.title], ...column }))}
                 expandable={expandable}
+                rowSelection={dataset === 'fbs' ? { selectedRowKeys: selected, onChange: setSelected } : undefined}
                 pagination={{
                     current: page, total: result.total, pageSize: PAGE_SIZE,
                     showSizeChanger: false, onChange: setPage,

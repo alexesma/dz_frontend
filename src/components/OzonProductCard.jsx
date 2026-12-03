@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Descriptions, Image, InputNumber, Modal, Space, Spin, Tag, Typography, message } from 'antd';
+import { Alert, Button, Descriptions, Image, Input, InputNumber, Modal, Space, Spin, Tag, Typography, message } from 'antd';
 import { getAutopartDetail } from '../api/autoparts';
-import { archiveOzonProduct, getOzonPrices, sendOzonPhotos, setOzonPrice } from '../api/ozon';
+import {
+    archiveOzonProduct, generateOzonBarcode, getOzonPrices, sendOzonPhotos, setOzonPrice, updateOzonContent,
+} from '../api/ozon';
 
 const problem = (error) => typeof error.response?.data?.detail === 'string'
     ? error.response.data.detail
@@ -13,6 +15,8 @@ export default function OzonProductCard({ row, onClose, writesEnabled }) {
     const [saving, setSaving] = useState(false);
     const [detail, setDetail] = useState(null);
     const [error, setError] = useState('');
+    const [editing, setEditing] = useState(false);
+    const [draft, setDraft] = useState({ name: '', description: '' });
     const workflow = row.workflow;
 
     useEffect(() => {
@@ -37,6 +41,26 @@ export default function OzonProductCard({ row, onClose, writesEnabled }) {
             message.success(success);
         } catch (error) {
             message.error(problem(error));
+        }
+    }
+
+    function startEditing() {
+        setDraft({ name: detail?.name || '', description: detail?.description || '' });
+        setEditing(true);
+    }
+
+    async function saveContent() {
+        setSaving(true);
+        try {
+            await updateOzonContent(row.id, {
+                name: draft.name.trim() || null, description: draft.description.trim() || null,
+            });
+            message.success('Ozon принял изменения. Модерация карточки может занять время.');
+            setEditing(false);
+        } catch (error) {
+            message.error(problem(error));
+        } finally {
+            setSaving(false);
         }
     }
 
@@ -88,6 +112,8 @@ export default function OzonProductCard({ row, onClose, writesEnabled }) {
         {writesEnabled && <Space style={{ marginTop: 12 }} wrap>
             {workflow && <Button onClick={() => run(() => sendOzonPhotos(row.id), 'Фото из DragonZap отправлены в Ozon.')}>
                 Отправить фото из DragonZap</Button>}
+            <Button onClick={startEditing}>Название и описание</Button>
+            <Button onClick={() => run(() => generateOzonBarcode(row.id), 'Ozon сгенерировал штрихкод.')}>Штрихкод Ozon</Button>
             <Button onClick={() => run(() => archiveOzonProduct(row.id, true), 'Товар отправлен в архив Ozon.')}>В архив Ozon</Button>
             <Button onClick={() => run(() => archiveOzonProduct(row.id, false), 'Товар возвращён из архива.')}>Вернуть из архива</Button>
         </Space>}
@@ -115,5 +141,17 @@ export default function OzonProductCard({ row, onClose, writesEnabled }) {
                 </Image.PreviewGroup>
             </Space>}
         </>}
+        {editing && <Modal open title="Название и описание в Ozon" okText="Отправить в Ozon"
+            cancelText="Отмена" confirmLoading={saving} onOk={saveContent} onCancel={() => setEditing(false)}>
+            <Space direction="vertical" style={{ width: '100%' }}>
+                <Typography.Text type="secondary">
+                    Заполнено из карточки DragonZap. Пустое поле Ozon не меняет.
+                </Typography.Text>
+                <Input value={draft.name} maxLength={500} placeholder="Название"
+                    onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+                <Input.TextArea rows={8} value={draft.description} maxLength={6000} placeholder="Описание"
+                    onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
+            </Space>
+        </Modal>}
     </Modal>;
 }
