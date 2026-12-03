@@ -6,6 +6,7 @@ import {
     getOzonRealization, getOzonSupplies, getOzonTransactions, getOzonTurnover,
 } from '../api/ozon';
 import { OzonReportFiles, RfbsReturns } from './OzonFiles';
+import OzonExtras from './OzonExtras';
 import OzonPremium from './OzonPremium';
 import { ContentRating, DeliveryMethods, SellerRating } from './OzonInsights';
 
@@ -270,6 +271,7 @@ export default function OzonReports({ writesEnabled }) {
         { key: 'actions', label: 'Акции', children: <Actions writesEnabled={writesEnabled} /> },
         { key: 'files', label: 'Файлы отчётов', children: <OzonReportFiles /> },
         { key: 'rfbs', label: 'Возвраты rFBS', children: <RfbsReturns writesEnabled={writesEnabled} /> },
+        { key: 'extras', label: 'Финансы, скидки, отмены', children: <OzonExtras writesEnabled={writesEnabled} /> },
         { key: 'premium', label: 'Чаты, отзывы, арбитраж', children: <OzonPremium writesEnabled={writesEnabled} /> },
         { key: 'content', label: 'Рейтинг контента', children: <ContentRating /> },
         { key: 'seller', label: 'Рейтинг продавца', children: <SellerRating /> },

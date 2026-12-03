@@ -44,6 +44,7 @@ export function OzonReportFiles() {
                 disabledDate={(value) => value.isAfter(dayjs(), 'day')} />
             <Button onClick={() => create('postings')}>Отчёт по отправлениям</Button>
             <Button onClick={() => create('products')}>Отчёт по товарам</Button>
+            <Button onClick={() => create('marked')}>Продажи с маркировкой (за месяц начала периода)</Button>
             <Button type="primary" loading={loading} onClick={load}>Обновить список</Button>
         </Space>
         <Typography.Text type="secondary">Ozon формирует отчёт не мгновенно. Готовый файл скачивается по ссылке.</Typography.Text>

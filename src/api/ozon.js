@@ -97,3 +97,8 @@ export const getOzonChatHistory = (id) =>
 export const sendOzonText = (section, id, data) =>
     api.post(`/ozon/${section}/${encodeURIComponent(id)}/${section === 'chats' ? 'send' : 'answer'}`, data);
 export const openOzonArbitration = (numbers) => api.post('/ozon/arbitration', { numbers });
+
+export const getOzonRaw = (section, params) =>
+    api.get(`/ozon/${section}`, { params, timeout: 60000 });
+export const decideOzon = (section, id, decision, data) =>
+    api.post(`/ozon/${section}/${id}/${decision}`, data);
