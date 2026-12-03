@@ -102,3 +102,6 @@ export const getOzonRaw = (section, params) =>
     api.get(`/ozon/${section}`, { params, timeout: 60000 });
 export const decideOzon = (section, id, decision, data) =>
     api.post(`/ozon/${section}/${id}/${decision}`, data);
+
+export const getOzonKit = (autopartId) => api.get(`/ozon/kits/${autopartId}`);
+export const deleteOzonKit = (autopartId) => api.delete(`/ozon/kits/${autopartId}`);

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import KitComposition from './KitComposition';
 import {
     Button,
     Descriptions,
@@ -2019,6 +2020,12 @@ const NomenclaturePage = () => {
                                         </pre>
                                     </div>
                                 ),
+                            }] : []),
+                            // ── Состав набора (KIT) ───────────────────────────
+                            ...(editingId ? [{
+                                key: 'kit',
+                                label: 'Состав набора',
+                                children: <KitComposition autopartId={editingId} />,
                             }] : []),
                             // ── Кросс-номера ──────────────────────────────────
                             {
