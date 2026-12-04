@@ -315,7 +315,7 @@ const Shell = () => {
                 </Content>
             </Layout>
             <NotificationCenter />
-            <WinterTheme />
+            {pathname !== '/ozon' && <WinterTheme />}
         </Layout>
     );
 };

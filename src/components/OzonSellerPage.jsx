@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
 import {
-    Alert, Button, Card, DatePicker, Form, Image, Input, InputNumber, Modal,
-    Select, Space, Statistic, Table, Tabs, Tag, Typography, message,
+    Alert, Button, Card, DatePicker, Descriptions, Drawer, Form, Grid, Image, Input, InputNumber, Modal, Popover,
+    Select, Space, Statistic, Table, Tabs, Tag, Tooltip, Typography, message,
 } from 'antd';
+import {
+    CalendarOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, InboxOutlined,
+    InfoCircleOutlined, PictureOutlined, PrinterOutlined, RightOutlined, SendOutlined, TruckOutlined, WarningOutlined,
+} from '@ant-design/icons';
 import dayjs from 'dayjs';
 import OzonKitDialog from './OzonKitDialog';
+import OzonLabelPreview from './OzonLabelPreview';
 import OzonReports from './OzonReports';
 import OzonLegalEntityDialog from './OzonLegalEntityDialog';
 import OzonProductCard from './OzonProductCard';
@@ -12,7 +17,7 @@ import OzonProductCreate from './OzonProductCreate';
 import OzonPayout from './OzonPayout';
 import { OzonWorkflowActions, OzonWorkflowDialog } from './OzonWorkflow';
 import {
-    autoMapOzonOffers, changeOzonStock, checkOzonAccess, clearChangedOzonPayout, getOzonFinance, getOzonLabels, getOzonRecords, getOzonStatus, openOzonPdf, syncOzonRecords,
+    autoMapOzonOffers, changeOzonStock, checkOzonAccess, clearChangedOzonPayout, getOzonFinance, getOzonLabel, getOzonLabels, getOzonPhotos, getOzonRecords, getOzonStatus, syncOzonRecords,
 } from '../api/ozon';
 
 const PAGE_SIZE = 25;
@@ -29,20 +34,76 @@ const TABS = [
     { key: 'reports', label: 'Отчёты Ozon' },
 ];
 const STATUS = {
-    awaiting_packaging: 'Ожидает сборки',
-    awaiting_deliver: 'Ожидает отгрузки',
-    delivering: 'В доставке',
-    delivered: 'Доставлен',
-    cancelled: 'Отменён',
-    pending: 'Ожидает подтверждения',
-    blocked: 'Запрос не отправлен',
-    unconfirmed: 'Изменение не подтверждено',
-    updated: 'Остаток обновлён',
-    creating: 'Создание запрошено',
-    created: 'Создан черновик',
-    approving: 'Подтверждение запрошено',
-    submitted: 'Подтверждение отправлено',
+    awaiting_packaging: ['Ожидает сборки', 'gold', InboxOutlined],
+    awaiting_deliver: ['Ожидает отгрузки', 'blue', SendOutlined],
+    awaiting_registration: ['Ожидает регистрации', 'gold', ClockCircleOutlined],
+    acceptance_in_progress: ['Приёмка Ozon', 'cyan', InboxOutlined],
+    arbitration: ['Арбитраж', 'orange', WarningOutlined],
+    client_arbitration: ['Спор покупателя', 'orange', WarningOutlined],
+    delivering: ['В доставке', 'cyan', TruckOutlined],
+    delivered: ['Доставлен', 'green', CheckCircleOutlined],
+    cancelled: ['Отменён', 'red', CloseCircleOutlined],
+    not_accepted: ['Не принят', 'red', CloseCircleOutlined],
+    pending: ['Ожидает подтверждения', 'gold', ClockCircleOutlined],
+    blocked: ['Запрос не отправлен', 'red', CloseCircleOutlined],
+    unconfirmed: ['Изменение не подтверждено', 'orange', WarningOutlined],
+    updated: ['Остаток обновлён', 'green', CheckCircleOutlined],
+    creating: ['Создание запрошено', 'blue', ClockCircleOutlined],
+    created: ['Создан черновик', 'blue', InboxOutlined],
+    approving: ['Подтверждение запрошено', 'cyan', ClockCircleOutlined],
+    submitted: ['Подтверждение отправлено', 'green', CheckCircleOutlined],
 };
+const ORDER_DATES = [
+    { value: 'created', label: 'Создано' },
+    { value: 'shipment', label: 'Отгрузка' },
+];
+const updatedDate = { value: 'updated', label: 'Обновлено' };
+const changedDate = { value: 'status_changed', label: 'Статус изменён' };
+
+function StatusBadge({ value }) {
+    if (!value) return '—';
+    const [label, color, Icon] = STATUS[value] || [value, 'default', InfoCircleOutlined];
+    return <Tag className="ozon-status" color={color} icon={<Icon />} title={label}>{label}</Tag>;
+}
+
+function PhotoButton({ onClick, count }) {
+    return <Button type="text" size="small" className="ozon-photo-button" icon={<PictureOutlined />}
+        aria-label="Фото товара" title={count ? `Фото товара (${count})` : 'Фото товара'}
+        onClick={onClick} />;
+}
+
+function PostingProducts({ products, offers, onPhotos, onOpen, showAll = false, limit = 2, onShowAll }) {
+    const items = products || [];
+    return <div className="ozon-lines">
+        {(showAll ? items : items.slice(0, limit)).map((product, index) => {
+            const mapped = offers?.[product.offer_id];
+            const title = product.name || product.offer_id || String(product.sku || '');
+            const price = product.price == null ? null : [
+                formatMoney(product.price), typeof product.price !== 'object' && product.currency_code,
+            ].filter(Boolean).join(' ');
+            const open = () => onOpen(product.offer_id);
+            return <div key={`${product.offer_id}-${index}`} className="ozon-product">
+                <div className="ozon-product-main">
+                    <Tooltip title={title}>
+                        <Button type="link" className="ozon-product-title" disabled={!product.offer_id} onClick={open}>
+                            {title}
+                        </Button>
+                    </Tooltip>
+                    {product.quantity != null && <span className="ozon-muted">{product.quantity} шт.</span>}
+                    {(product.offer_id || product.images?.length > 0) && <PhotoButton count={product.images?.length}
+                        onClick={() => onPhotos(product.offer_id, product.images)} />}
+                </div>
+                <span className="ozon-line ozon-muted" title={[product.offer_id, mapped?.brand, mapped?.oem].filter(Boolean).join(' · ')}>
+                    {[product.offer_id, mapped && `${mapped.brand} ${mapped.oem}`,
+                        price].filter(Boolean).join(' · ')}
+                </span>
+            </div>;
+        })}
+        {!showAll && items.length > limit && <Button size="small" type="link" className="ozon-more-products"
+            onClick={() => onShowAll(items)}>Все товары ({items.length})</Button>}
+    </div>;
+}
+
 const formatTime = (value) => value && dayjs(value).format('DD.MM.YYYY HH:mm');
 const issue = (error) => {
     if (typeof error.response?.data?.detail === 'string') return error.response.data.detail;
@@ -52,32 +113,17 @@ const issue = (error) => {
         : 'Не удалось выполнить запрос. Проверьте соединение и повторите.';
 };
 
-function PostingProducts({ products, offers, onPhotos, onOpen }) {
-    return <div className="ozon-lines">
-        {(products || []).map((product, index) => {
-            const mapped = offers?.[product.offer_id];
-            const price = product.price == null ? null : formatMoney(product.price)
-                + (typeof product.price !== 'object' && product.currency_code ? ` ${product.currency_code}` : '');
-            return <div key={`${product.offer_id}-${index}`} className="ozon-product">
-                <div className="ozon-line">
-                    <a onClick={() => onOpen(product.offer_id)} title="Открыть карточку товара"><b>{product.offer_id}</b></a>
-                    {mapped && <Tag color="blue" style={{ marginLeft: 6, marginInlineEnd: 0 }}>{mapped.brand} {mapped.oem}</Tag>}
-                </div>
-                <div className="ozon-line ozon-muted" title={product.name}>
-                    <a onClick={() => onOpen(product.offer_id)}>{product.name}</a> · {product.quantity} шт.{price && ` · ${price}`}
-                    {product.images?.length > 0 && <>{' · '}<a onClick={() => onPhotos(product.images)}>Фото ({product.images.length})</a></>}
-                </div>
-            </div>;
-        })}
-    </div>;
-}
+const moscowDateTime = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short',
+});
 
-function Moment({ value }) {
-    if (!value) return '—';
+function Moment({ value, title }) {
     const moment = dayjs(value);
-    return <span className="ozon-lines">
-        <span className="ozon-line">{moment.format('DD.MM.YYYY')}</span>
-        <span className="ozon-line ozon-muted">{moment.format('HH:mm')}</span>
+    if (!value || !moment.isValid()) return '—';
+    const [date, time] = moscowDateTime.format(moment.toDate()).split(', ');
+    return <span className="ozon-lines" title={title}>
+        <span className="ozon-line">{date}</span>
+        <span className="ozon-line ozon-muted">{time}</span>
     </span>;
 }
 
@@ -244,20 +290,39 @@ function StockDialog({ offer, onClose, onSaved }) {
     </Modal>;
 }
 
-function columnsFor(dataset, canWrite, setOffer, offers, onPhotos, openCard, openOffer) {
+function columnsFor(dataset, canWrite, setOffer, offers, onPhotos, openCard, openOffer, onShowAll, compact, mobile) {
     const id = { title: 'Номер', dataIndex: 'id' };
-    const status = { title: 'Статус', dataIndex: 'status', render: (value) => value ? <Tag>{STATUS[value] || value}</Tag> : '—' };
-    const synced = { title: 'Обновлено', dataIndex: 'synced_at', render: (value) => <Moment value={value} /> };
-    if (dataset === 'fbs' || dataset === 'fbo') return [
-        { ...id, title: 'Отправление' },
-        { title: 'Заказ', dataIndex: ['data', 'order_number'] },
-        status,
-        { title: 'Товары', render: (_, { data }) => <PostingProducts
-            products={data.products} offers={offers} onPhotos={onPhotos} onOpen={openOffer} /> },
-        { title: 'Создано', render: (_, { data }) => <Moment value={data.in_process_at || data.created_at} /> },
-        { title: 'Отгрузка', dataIndex: ['data', 'shipment_date'], render: (value) => <Moment value={value} /> },
-        synced,
-    ];
+    const status = { title: 'Статус', dataIndex: 'status', key: 'status', sorter: true, render: (value) => <StatusBadge value={value} /> };
+    const synced = { title: 'Обновлено', dataIndex: 'synced_at', key: 'updated', sorter: true, render: (value) => <Moment value={value} /> };
+    if (dataset === 'fbs' || dataset === 'fbo') {
+        const products = (data) => <PostingProducts products={data.products} offers={offers}
+            onPhotos={onPhotos} onOpen={openOffer} onShowAll={onShowAll} limit={mobile ? 1 : 2} />;
+        const summary = (row) => <>
+            <div className="ozon-lines">
+                <strong className="ozon-line ozon-order-id" title={row.id}>{row.id}</strong>
+                {!mobile && row.data.order_number && <span className="ozon-line ozon-muted" title={String(row.data.order_number)}>
+                    Заказ {row.data.order_number}
+                </span>}
+                {compact && <StatusBadge value={row.status} />}
+                {row.workflow_error && <span className="ozon-line ozon-order-warning" title={row.workflow_error}>
+                    <WarningOutlined /> Требует внимания
+                </span>}
+            </div>
+            {mobile && <div className="ozon-mobile-products">{products(row.data)}</div>}
+        </>;
+        if (mobile) return [{ title: 'Отправление и товары', render: (_, row) => summary(row) }];
+        return [
+            { ...id, title: 'Отправление', width: compact ? 184 : 154, render: (_, row) => summary(row) },
+            ...(!compact ? [{ ...status, width: 168 }] : []),
+            { title: 'Товары', render: (_, row) => products(row.data) },
+            ...(!compact ? [
+                { title: 'Создано', key: 'created', sorter: true, width: 104,
+                    render: (_, { data }) => <Moment value={data.created_at || data.in_process_at} /> },
+                { title: 'Отгрузка', dataIndex: ['data', 'shipment_date'], key: 'shipment', sorter: true, width: 104,
+                    render: (value) => <Moment value={value} /> },
+            ] : []),
+        ];
+    }
     if (dataset === 'carriages') return [
         { ...id, title: 'Дата и метод доставки' },
         { title: 'Перевозка Ozon', dataIndex: ['data', 'carriage_id'] },
@@ -270,13 +335,17 @@ function columnsFor(dataset, canWrite, setOffer, offers, onPhotos, openCard, ope
         { title: 'Количество', dataIndex: ['data', 'product', 'quantity'] },
         status,
         { title: 'Причина', dataIndex: ['data', 'return_reason_name'] },
-        { title: 'Статус изменён', dataIndex: ['data', 'status_changed_at'], render: formatTime },
+        { title: 'Статус изменён', key: 'status_changed', sorter: true, dataIndex: ['data', 'status_changed_at'], render: (value) => <Moment value={value} /> },
         synced,
     ];
     if (dataset === 'products') return [
         { title: 'Товар', render: (_, row) => <span className="ozon-lines">
-            <Button type="link" className="ozon-line" style={{ padding: 0, height: 'auto' }}
-                onClick={() => openCard(row)}><b>{row.id}</b></Button>
+            <span className="ozon-product-main">
+                <Button type="link" className="ozon-product-title" title={row.id}
+                    onClick={() => openCard(row)}><b>{row.id}</b></Button>
+                <PhotoButton onClick={() => onPhotos(row.id)} />
+            </span>
+            {!row.workflow && row.data.name && <span className="ozon-line" title={row.data.name}>{row.data.name}</span>}
             {row.workflow
                 ? <span className="ozon-line" title={row.workflow.name}>
                     <Tag color="blue" style={{ marginInlineEnd: 4 }}>{row.workflow.brand}</Tag>
@@ -332,6 +401,9 @@ export default function OzonSellerPage() {
     const [period, setPeriod] = useState(null);
     const [q, setQ] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
+    const [dateField, setDateField] = useState(null);
+    const [filterPeriod, setFilterPeriod] = useState(null);
+    const [sorting, setSorting] = useState(null);
     const [page, setPage] = useState(1);
     const [revision, setRevision] = useState(0);
     const [result, setResult] = useState({ items: [], total: 0 });
@@ -344,11 +416,25 @@ export default function OzonSellerPage() {
     const [creating, setCreating] = useState(false);
     const [card, setCard] = useState(null);
     const [selected, setSelected] = useState([]);
-    const [printing, setPrinting] = useState(false);
+    const [labels, setLabels] = useState(null);
+    const [allProducts, setAllProducts] = useState(null);
     const [entityOpen, setEntityOpen] = useState(false);
+    const [posting, setPosting] = useState(null);
+    const [syncPeriodOpen, setSyncPeriodOpen] = useState(false);
+    const [searchText, setSearchText] = useState('');
+    const screens = Grid.useBreakpoint();
+    const compact = !screens.xl;
+    const mobile = !screens.sm;
     const [workflowSelection, setWorkflowSelection] = useState(null);
     const refresh = () => setRevision((value) => value + 1);
     const configured = configuration?.configured;
+    const order = dataset === 'fbs' || dataset === 'fbo';
+    const dateOptions = order ? [...ORDER_DATES, updatedDate]
+        : dataset === 'returns' ? [changedDate, updatedDate] : [updatedDate];
+    const filterField = dateField || dateOptions[0].value;
+    const activeSort = sorting?.field || (order ? 'created' : undefined);
+    const sortDirection = sorting?.direction || 'desc';
+    const inspected = posting && (result.items.find((row) => row.id === posting.id) || posting);
 
     useEffect(() => {
         getOzonStatus().then(({ data }) => setConfiguration(data)).catch((err) => setError(issue(err)));
@@ -359,12 +445,18 @@ export default function OzonSellerPage() {
         let active = true;
         setLoading(true);
         setError('');
-        getOzonRecords(dataset, { q, status: statusFilter, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE })
+        getOzonRecords(dataset, {
+            q, status: statusFilter, sort: activeSort, direction: sortDirection,
+            date_field: filterPeriod ? filterField : undefined,
+            date_from: filterPeriod?.[0]?.format('YYYY-MM-DD'),
+            date_to: filterPeriod?.[1]?.format('YYYY-MM-DD'),
+            limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE,
+        })
             .then(({ data }) => { if (active) setResult(data); })
             .catch((err) => { if (active) setError(issue(err)); })
             .finally(() => { if (active) setLoading(false); });
         return () => { active = false; };
-    }, [configured, dataset, q, statusFilter, page, revision]);
+    }, [configured, dataset, q, statusFilter, page, revision, filterPeriod, filterField, activeSort, sortDirection]);
 
     async function check() {
         setChecking(true);
@@ -380,6 +472,7 @@ export default function OzonSellerPage() {
     }
 
     async function sync() {
+        setSyncPeriodOpen(false);
         setSyncing(true);
         try {
             const dates = period ? {
@@ -403,8 +496,7 @@ export default function OzonSellerPage() {
         try {
             const { data } = await getOzonRecords('products', { q: offerId, exact: true, limit: 1 });
             const row = data.items.find((item) => item.id === offerId);
-            if (row) setCard(row);
-            else message.info('Товара нет в загруженных товарах Ozon. Загрузите товары на вкладке «Товары и остатки».');
+            setCard(row || { id: offerId, data: {}, workflow: result.offers?.[offerId] });
         } catch (err) {
             message.error(issue(err));
         }
@@ -413,16 +505,28 @@ export default function OzonSellerPage() {
     const eligibleLabels = result.items.filter((row) => row.status === 'awaiting_deliver' && !row.workflow?.split);
     const labelNumbers = eligibleLabels.filter((row) => selected.includes(row.id)).map((row) => row.id);
 
-    async function printLabels() {
-        setPrinting(true);
+    function openLabels(number, box) {
+        const name = box?.posting_number || number;
+        setLabels({
+            title: `Этикетка · ${name}`,
+            filename: `ozon-${name}.pdf`,
+            load: () => getOzonLabel(number, box?.id),
+        });
+    }
+
+    async function openPhotos(offerId, cached) {
         try {
-            await openOzonPdf(getOzonLabels(labelNumbers), 'ozon-labels.pdf');
+            const images = cached?.length ? cached : (await getOzonPhotos(offerId)).data.items;
+            if (images.length) setPhotos(images);
+            else message.info('У товара Ozon пока нет фотографий.');
         } catch (err) {
-            message.error(typeof err.response?.data?.detail === 'string'
-                ? err.response.data.detail : 'Не удалось получить этикетки.');
-        } finally {
-            setPrinting(false);
+            message.error(issue(err));
         }
+    }
+
+    function resetPage() {
+        setPage(1);
+        setSelected([]);
     }
 
     async function autoMap() {
@@ -448,20 +552,38 @@ export default function OzonSellerPage() {
         setResult({ items: [], total: 0 });
         setPage(1);
         setQ('');
+        setSearchText('');
+        setPosting(null);
+        setSyncPeriodOpen(false);
         setStatusFilter('');
+        setDateField(null);
+        setFilterPeriod(null);
+        setSorting(null);
         setPeriod(null);
         setSelected([]);
         setLoading(false);
         setError('');
     }
 
-    const order = dataset === 'fbs' || dataset === 'fbo';
     const dated = order || ['returns', 'finance', 'cash-flow'].includes(dataset);
-    const actions = ['fbs', 'returns', 'products', 'carriages'].includes(dataset) ? [{
+    const actions = order ? [{
+        key: 'details', title: '', width: compact ? 76 : 134, align: 'right',
+        render: (_, row) => <Space size={4} className="ozon-order-actions">
+            {dataset === 'fbs' && row.status === 'awaiting_deliver' && !row.workflow?.split && <Tooltip title="Этикетка">
+                <Button aria-label="Этикетка" icon={<PrinterOutlined />} size="small"
+                    onClick={() => openLabels(row.id)} />
+            </Tooltip>}
+            <Tooltip title="Открыть отправление">
+                <Button aria-label="Открыть отправление" icon={<RightOutlined />} size="small"
+                    onClick={() => setPosting(row)}>{compact ? null : 'Детали'}</Button>
+            </Tooltip>
+        </Space>,
+    }] : ['returns', 'products', 'carriages'].includes(dataset) ? [{
         key: 'workflow', title: 'DragonZap', render: (_, row) => <OzonWorkflowActions
-            dataset={dataset} row={row} configuration={configuration} edit={setWorkflowSelection} refresh={refresh} />,
+            dataset={dataset} row={row} configuration={configuration}
+            edit={setWorkflowSelection} refresh={refresh} openLabels={openLabels} />,
     }] : [];
-    if ((dataset === 'carriages' || (configuration?.auto_fbs_requested && ['fbs', 'returns'].includes(dataset)))) {
+    if (dataset === 'carriages' || (configuration?.auto_fbs_requested && dataset === 'returns')) {
         actions.push({
             title: 'Автообработка',
             key: 'automation',
@@ -524,6 +646,7 @@ export default function OzonSellerPage() {
     };
 
     return <Card
+        className="ozon-seller-page"
         title="Ozon Seller"
         loading={!configuration && !error}
         extra={configured && <Space>
@@ -545,35 +668,74 @@ export default function OzonSellerPage() {
                     ? 'Автообработка FBS настроена. После физической комплектации закройте коробку.'
                     : 'Для автообработки FBS включите автоимпорт и укажите контрагента и оба склада на сервере.'}
             />}
-            <Tabs activeKey={dataset} onChange={changeTab} items={TABS.map((tab) => ({
+            <Tabs activeKey={dataset} tabBarGutter={20} onChange={changeTab} items={TABS.map((tab) => ({
                 ...tab, disabled: syncing && tab.key !== dataset,
             }))} />
             {dataset === 'reports' ? <OzonReports writesEnabled={configuration.product_writes} fboWritesEnabled={configuration.fbo_writes} /> : <>
-            <Space wrap style={{ marginBottom: 16 }}>
-                {dated && <DatePicker.RangePicker
-                    value={period}
-                    onChange={setPeriod}
-                    disabledDate={(value) => value.isAfter(dayjs(), 'day')}
-                    placeholder={dataset === 'finance' ? ['Сегодня', 'Сегодня'] : ['Последние 7 дней', 'По сегодня']}
-                />}
-                {!['stock', 'carriages'].includes(dataset) && <Button type="primary" loading={syncing} onClick={sync}>Загрузить из Ozon</Button>}
-                <Input.Search key={dataset} placeholder={dataset === 'products' ? 'Артикул Ozon'
-                        : dataset === 'warehouses' ? 'Номер или название склада' : 'Номер записи'}
-                    allowClear onSearch={(value) => { setQ(value.trim()); setPage(1); setSelected([]); }} />
-                {order && <Select allowClear placeholder="Статус" value={statusFilter || undefined}
-                    style={{ minWidth: 170 }}
-                    options={Object.entries(STATUS).slice(0, 5).map(([value, label]) => ({ value, label }))}
-                    onChange={(value) => { setStatusFilter(value || ''); setPage(1); setSelected([]); }} />}
-                {dataset === 'fbs' && <Button loading={printing} disabled={loading || !labelNumbers.length || labelNumbers.length > 20}
-                    title="До 20 собранных отправлений. Этикетки разделённых отправлений доступны по коробкам."
-                    onClick={printLabels}>Этикетки выбранных ({labelNumbers.length})</Button>}
-                {dataset === 'products' && configuration.product_writes && <Button onClick={() => setCreating(true)}>Создать товар в Ozon</Button>}
-                {dataset === 'products' && <Button loading={mapping} onClick={autoMap}>Сопоставить автоматически</Button>}
-                {['stock', 'carriages'].includes(dataset) && <Button onClick={() => setRevision((value) => value + 1)}>Обновить</Button>}
-            </Space>
+            <div className="ozon-toolbar">
+                <Input.Search className="ozon-search" placeholder={dataset === 'products' ? 'Артикул Ozon'
+                        : dataset === 'warehouses' ? 'Номер или название склада'
+                        : order ? 'Номер отправления' : 'Номер записи'}
+                    value={searchText} onChange={(event) => setSearchText(event.target.value)}
+                    allowClear onSearch={(value) => { setQ(value.trim()); resetPage(); }} />
+                <Space wrap className="ozon-toolbar-actions">
+                    {dataset === 'fbs' && labelNumbers.length > 0 && <Button icon={<PrinterOutlined />}
+                        disabled={loading || labelNumbers.length > 20}
+                        title="До 20 собранных отправлений"
+                        onClick={() => setLabels({
+                            title: `Этикетки Ozon (${labelNumbers.length})`, filename: 'ozon-labels.pdf',
+                            load: () => getOzonLabels(labelNumbers),
+                        })}>Этикетки выбранных ({labelNumbers.length})</Button>}
+                    {dataset === 'products' && configuration.product_writes && <Button onClick={() => setCreating(true)}>Создать товар в Ozon</Button>}
+                    {dataset === 'products' && <Button loading={mapping} onClick={autoMap}>Сопоставить автоматически</Button>}
+                    {['stock', 'carriages'].includes(dataset)
+                        ? <Button onClick={refresh}>Обновить</Button>
+                        : <Space.Compact>
+                            <Button type="primary" loading={syncing} onClick={sync}>Загрузить из Ozon</Button>
+                            {dated && <Popover title="Период загрузки из Ozon" trigger="click" placement="bottomRight"
+                                open={syncPeriodOpen} onOpenChange={setSyncPeriodOpen} content={<DatePicker.RangePicker
+                                    value={period} onChange={setPeriod} format="DD.MM.YYYY"
+                                    getPopupContainer={(trigger) => trigger.parentElement}
+                                    disabledDate={(value) => value.isAfter(dayjs(), 'day')}
+                                    placeholder={['Загрузка с', 'Загрузка по']} />}>
+                                <Button type={period ? 'primary' : 'default'} icon={<CalendarOutlined />}
+                                    aria-label="Период загрузки из Ozon"
+                                    title={period ? period.map((day) => day.format('DD.MM.YYYY')).join(' – ') : 'Период загрузки из Ozon'} />
+                            </Popover>}
+                        </Space.Compact>}
+                </Space>
+            </div>
+            <div className="ozon-filters">
+                {dateOptions.length > 1 && <Select aria-label="Фильтровать по дате"
+                    value={filterField} options={dateOptions}
+                    popupMatchSelectWidth={false} onChange={(value) => { setDateField(value); resetPage(); }} />}
+                <DatePicker.RangePicker aria-label="Период фильтра" value={filterPeriod}
+                    placeholder={['Дата с', 'Дата по']} format="DD.MM.YYYY"
+                    onChange={(value) => { setFilterPeriod(value); resetPage(); }} />
+                {(order || result.statuses?.length > 0) && <Select allowClear showSearch optionFilterProp="label"
+                    className="ozon-status-filter" aria-label="Статус" placeholder="Все статусы"
+                    value={statusFilter || undefined}
+                    options={(result.statuses || []).map((value) => ({ value, label: STATUS[value]?.[0] || value }))}
+                    optionRender={(option) => <StatusBadge value={option.value} />}
+                    onChange={(value) => { setStatusFilter(value || ''); resetPage(); }} />}
+                {order && compact && <Select aria-label="Сортировка" className="ozon-sort-filter"
+                    value={`${activeSort}:${sortDirection}`}
+                    options={[
+                        { value: 'created:desc', label: 'Сначала новые' },
+                        { value: 'created:asc', label: 'Сначала старые' },
+                        { value: 'shipment:asc', label: 'Ранняя отгрузка' },
+                        { value: 'shipment:desc', label: 'Поздняя отгрузка' },
+                        { value: 'status:asc', label: 'По статусу ↑' },
+                        { value: 'status:desc', label: 'По статусу ↓' },
+                    ]}
+                    onChange={(value) => { const [field, direction] = value.split(':'); setSorting({ field, direction }); resetPage(); }} />}
+                {(q || filterPeriod || statusFilter) && <Button type="link" onClick={() => {
+                    setSearchText(''); setQ(''); setStatusFilter(''); setFilterPeriod(null); resetPage();
+                }}>Сбросить</Button>}
+            </div>
             {dataset === 'stock' && <Typography.Paragraph type="secondary">
-                Здесь только наши изменения остатков в Ozon (ручные и автоматические), из Ozon он не загружается.
-                Пока остатки не отправлялись, журнал пуст. Текущие остатки Ozon смотрите на вкладке «Товары и остатки».
+                Журнал ручных изменений остатков. Автоматическую публикацию и текущие остатки Ozon
+                смотрите на вкладке «Товары и остатки».
             </Typography.Paragraph>}
             {dataset === 'finance' && <Typography.Paragraph type="secondary">
                 Начисления Ozon за день по московскому времени. Разверните дату, чтобы посмотреть операции.
@@ -582,13 +744,30 @@ export default function OzonSellerPage() {
                 rowKey="id"
                 loading={loading}
                 dataSource={result.items}
-                className="ozon-table"
+                className={order ? 'ozon-table ozon-orders-table' : 'ozon-table'}
                 size="small"
+                locale={{ emptyText: 'Записей нет' }}
                 tableLayout="fixed"
-                columns={[...columnsFor(dataset, configuration.stock_writes, setOffer, result.offers, setPhotos, setCard, openOffer), ...actions]
-                    .map((column) => ({ width: WIDTHS[column.title], ...column }))}
+                sortDirections={['descend', 'ascend', 'descend']}
+                columns={[...columnsFor(dataset, configuration.stock_writes, setOffer, result.offers,
+                    openPhotos, setCard, openOffer, setAllProducts, compact, mobile), ...actions]
+                    .map((column) => ({
+                        ...column, width: column.width ?? WIDTHS[column.title],
+                        sortOrder: column.sorter && column.key === activeSort
+                            ? (sortDirection === 'asc' ? 'ascend' : 'descend') : null,
+                    }))}
+                onChange={(_, __, sorter, extra) => {
+                    if (extra.action === 'sort') {
+                        setSorting(sorter.order ? {
+                            field: sorter.columnKey,
+                            direction: sorter.order === 'ascend' ? 'asc' : 'desc',
+                        } : null);
+                        resetPage();
+                    }
+                }}
                 expandable={expandable}
                 rowSelection={dataset === 'fbs' ? {
+                    columnWidth: 36,
                     selectedRowKeys: labelNumbers,
                     onChange: setSelected,
                     getCheckboxProps: (row) => ({
@@ -602,19 +781,46 @@ export default function OzonSellerPage() {
             />
             </>}
         </>}
+        {inspected && <Drawer open className="ozon-order-drawer" width="min(620px, 100vw)"
+            title={`Отправление ${inspected.id}`} onClose={() => setPosting(null)}>
+            <Descriptions column={2} size="small" className="ozon-order-details">
+                <Descriptions.Item label="Статус"><StatusBadge value={inspected.status} /></Descriptions.Item>
+                <Descriptions.Item label="Заказ">{inspected.data.order_number || '—'}</Descriptions.Item>
+                <Descriptions.Item label="Создано"><Moment value={inspected.data.created_at || inspected.data.in_process_at} /></Descriptions.Item>
+                <Descriptions.Item label="Отгрузка"><Moment value={inspected.data.shipment_date} /></Descriptions.Item>
+                <Descriptions.Item label="Обновлено"><Moment value={inspected.synced_at} /></Descriptions.Item>
+            </Descriptions>
+            {inspected.workflow_error && <Alert showIcon type="warning" message={inspected.workflow_error} />}
+            <div className="ozon-order-drawer-section">
+                <Typography.Title level={5}>Товары</Typography.Title>
+                <PostingProducts products={inspected.data.products} offers={result.offers} showAll
+                    onPhotos={openPhotos} onOpen={openOffer} />
+            </div>
+            {dataset === 'fbs' && <div className="ozon-order-drawer-section">
+                <Typography.Title level={5}>Действия по отправлению</Typography.Title>
+                <OzonWorkflowActions dataset={dataset} row={inspected} configuration={configuration}
+                    edit={setWorkflowSelection} refresh={refresh} openLabels={openLabels} />
+            </div>}
+        </Drawer>}
         {workflowSelection?.type === 'kit' && <OzonKitDialog
             row={workflowSelection.row} onClose={() => setWorkflowSelection(null)} refresh={refresh} />}
         {workflowSelection?.type === 'payout-plan' && <OzonPayout
             row={workflowSelection.row} onClose={() => setWorkflowSelection(null)} refresh={refresh} />}
         {workflowSelection && !['kit', 'payout-plan'].includes(workflowSelection.type) && <OzonWorkflowDialog
             selection={workflowSelection} onClose={() => setWorkflowSelection(null)} refresh={refresh} />}
-        <Image.PreviewGroup
-            items={photos}
-            preview={{ visible: photos.length > 0, onVisibleChange: (visible) => { if (!visible) setPhotos([]); } }}
-        />
+        {labels && <OzonLabelPreview selection={labels} onClose={() => setLabels(null)} />}
+        {allProducts && <Modal open title="Товары отправления" width={720} footer={null} onCancel={() => setAllProducts(null)}>
+            <PostingProducts products={allProducts} offers={result.offers} showAll onPhotos={openPhotos}
+                onOpen={(id) => { setAllProducts(null); openOffer(id); }} />
+        </Modal>}
+        {photos.length > 0 && <Image.PreviewGroup items={photos}
+            preview={{ visible: true, onVisibleChange: (visible) => { if (!visible) setPhotos([]); } }} />}
         {entityOpen && <OzonLegalEntityDialog onClose={() => setEntityOpen(false)} />}
         {card && <OzonProductCard row={card} writesEnabled={configuration?.product_writes}
-            onClose={() => setCard(null)} />}
+            onPhotos={openPhotos} onLocalSaved={refresh} onMap={() => {
+                setWorkflowSelection({ type: 'map', row: card });
+                setCard(null);
+            }} onClose={() => setCard(null)} />}
         {creating && <OzonProductCreate writesEnabled={configuration?.product_writes}
             onClose={() => setCreating(false)} />}
         {offer && <StockDialog offer={offer} onClose={() => setOffer(null)}

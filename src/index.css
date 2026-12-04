@@ -2359,6 +2359,205 @@ body:has(.app-embedded) {
   font-size: 12px;
 }
 
+.ozon-product-main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.ozon-product-main .ozon-product-title {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  height: auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.ozon-product-main .ozon-product-title > span {
+  display: inline;
+}
+.ozon-product-main .ozon-photo-button {
+  flex: 0 0 24px;
+}
+.ozon-more-products {
+  align-self: flex-start;
+  padding: 0;
+}
+.ozon-status {
+  display: inline-block;
+  max-width: 100%;
+  margin-inline-end: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.ozon-seller-page {
+  min-width: 0;
+}
+.ozon-seller-page .ant-card-head-title {
+  color: #172635;
+  font-size: 19px;
+  font-weight: 650;
+}
+.ozon-seller-page > .ant-card-body {
+  padding-top: 16px;
+}
+.ozon-toolbar,
+.ozon-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ozon-toolbar {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.ozon-search {
+  flex: 1 1 220px;
+  max-width: 340px;
+  min-width: 0;
+}
+.ozon-toolbar-actions {
+  max-width: 100%;
+}
+.ozon-filters {
+  padding: 8px 10px;
+  margin-bottom: 14px;
+  border: 1px solid #e8edf2;
+  border-radius: 8px;
+  background: #f7f9fc;
+}
+.ozon-filters .ant-picker {
+  max-width: 100%;
+}
+.ozon-status-filter,
+.ozon-sort-filter {
+  min-width: 162px;
+}
+.ozon-orders-table .ant-table-container {
+  border: 1px solid #e6ecf2;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.ozon-orders-table .ant-table-thead > tr > th {
+  color: #475569;
+  background: #f6f8fb;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ozon-orders-table .ant-table-tbody > tr > td {
+  padding: 9px 10px !important;
+  border-bottom-color: #edf1f5;
+}
+.ozon-orders-table .ant-table-tbody > tr:last-child > td {
+  border-bottom: 0;
+}
+.ozon-orders-table .ant-table-cell.ant-table-column-sort {
+  background: #f9fbfe;
+}
+.ozon-order-id {
+  color: #172635;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.ozon-order-warning {
+  color: #92400e;
+  font-size: 12px;
+}
+.ozon-orders-table .ant-table-cell .ozon-order-actions {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.ozon-orders-table .ant-table-cell .ozon-order-actions .ant-btn {
+  white-space: nowrap;
+}
+.ozon-mobile-products {
+  margin-top: 6px;
+}
+.ozon-orders-table .ozon-product-title,
+.ozon-order-drawer .ozon-product-title {
+  color: #153f72;
+  font-weight: 550;
+}
+.ozon-orders-table .ozon-muted {
+  color: #59697a;
+}
+.ozon-orders-table .ozon-product + .ozon-product,
+.ozon-order-drawer .ozon-product + .ozon-product {
+  margin-top: 4px;
+  border-top: 1px solid #edf1f5;
+  padding-top: 6px;
+}
+.ozon-orders-table .ant-tag.ozon-status {
+  align-self: flex-start;
+  white-space: nowrap;
+}
+.ozon-order-drawer .ant-drawer-body {
+  min-width: 0;
+}
+.ozon-order-details {
+  border: 1px solid #e8edf2;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.ozon-order-drawer-section {
+  margin-top: 16px;
+}
+.ozon-order-drawer .ozon-actions {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 8px !important;
+}
+
+@media (max-width: 575px) {
+  .ozon-seller-page > .ant-card-head,
+  .ozon-seller-page > .ant-card-body {
+    padding-inline: 12px;
+  }
+  .ozon-seller-page .ant-card-head-wrapper {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-block: 8px;
+  }
+  .ozon-seller-page .ant-card-head-title {
+    flex-basis: 100%;
+    padding-inline-start: 28px;
+  }
+  .ozon-seller-page .ant-card-extra {
+    margin-inline-start: 0;
+  }
+  .ozon-orders-table .ant-table-tbody > tr > td {
+    padding-inline: 6px !important;
+  }
+  .ozon-orders-table .ozon-product-title {
+    font-size: 13px;
+  }
+}
+
+.ozon-label-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-height: 65vh;
+  overflow: auto;
+  padding: 12px;
+  background: #f5f5f5;
+}
+.ozon-label-pages img {
+  max-width: 100%;
+  height: auto;
+  background: white;
+  box-shadow: 0 0 4px #0002;
+}
+
 /* Страница входа и регистрации */
 .auth-screen {
   position: relative;

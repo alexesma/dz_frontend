@@ -3,8 +3,7 @@ import { Alert, Button, Form, Input, InputNumber, Modal, Select, Space, Tag, mes
 import { Link } from 'react-router-dom';
 import { searchAutopartsByOem } from '../api/autoparts';
 import {
-    createOzonReturn, cancelOzonPosting, getOzonCancelReasons, getOzonCarriageDocument, getOzonLabel, getOzonOfferSuggestions, getOzonPayoutCandidates, getOzonSetup, mapOzonOffer, matchOzonPayout, ozonPostingAction,
-    openOzonPdf,
+    createOzonReturn, cancelOzonPosting, getOzonCancelReasons, getOzonCarriageDocument, getOzonOfferSuggestions, getOzonPayoutCandidates, getOzonSetup, mapOzonOffer, matchOzonPayout, ozonPostingAction,
 } from '../api/ozon';
 
 const titles = {
@@ -64,7 +63,7 @@ function CancelDialog({ row, onClose, refresh }) {
     </Modal>;
 }
 
-export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh }) {
+export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh, openLabels }) {
     const [running, setRunning] = useState('');
     const [cancelling, setCancelling] = useState(false);
     const workflow = row.workflow;
@@ -110,9 +109,8 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
         {cancelling && <CancelDialog row={row} onClose={() => setCancelling(false)} refresh={refresh} />}
     </>;
     const plainLabel = LABEL_STATUSES.includes(row.status) && <Button size="small"
-        loading={running === 'print'}
-        onClick={() => run('print', () => openOzonPdf(getOzonLabel(row.id), `ozon-${row.id}.pdf`))}
-    >Печать этикетки</Button>;
+        onClick={() => openLabels(row.id)}
+    >Этикетка</Button>;
     if (!workflow) return <Space direction="vertical" size={4} align="start" className="ozon-actions">
         {row.status === 'awaiting_packaging' && <Button onClick={() => edit({ type: 'import', row })}>
             Создать складской заказ</Button>}
@@ -124,7 +122,6 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
         && row.status === 'awaiting_packaging' && workflow.state !== 'pending';
     const handedOff = workflow.state === 'handoff';
     const cancelled = workflow.state === 'cancelled';
-    const labelAvailable = shipment && !workflow.split && LABEL_STATUSES.includes(row.status);
     return <Space direction="vertical" size={4} align="start" className="ozon-actions">
         {row.status === 'awaiting_packaging' && ['pending', 'marks_pending'].includes(workflow.state) && <Button
             loading={running === 'reopen'}
@@ -167,19 +164,10 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
         >{workflow.state === 'marks_pending' ? 'Проверить коды и собрать' : 'Отправить сборку'}</Button>}
         {workflow.split && !workflow.boxes?.length && <Tag>Ожидаем номера коробок Ozon</Tag>}
         {(workflow.boxes || []).map((box) => <Button key={box.id}
-            loading={running === `box-${box.id}`}
             title={box.posting_number}
-            onClick={() => run(`box-${box.id}`, () => download(
-                getOzonLabel(row.id, box.id), `ozon-${box.posting_number}.pdf`,
-            ))}
+            onClick={() => openLabels(row.id, box)}
         >Этикетка коробки {box.number}</Button>)}
-        {labelAvailable && <Button loading={running === 'label'} onClick={() => run(
-            'label', () => download(getOzonLabel(row.id), `ozon-${row.id}.pdf`),
-        )
-}>Этикетка PDF</Button>}
-        {labelAvailable && <Button loading={running === 'print'}
-            onClick={() => run('print', () => openOzonPdf(getOzonLabel(row.id), `ozon-${row.id}.pdf`))}>Печать этикетки</Button>}
-        {!workflow.split && !labelAvailable && plainLabel}
+        {!workflow.split && plainLabel}
         {cancelButton}
         {shipment && !handedOff && !cancelled && (workflow.split || row.status !== 'cancelled') && <Button loading={running === 'confirm'} onClick={() => Modal.confirm({
             title: 'Подтвердить передачу и провести реализацию?',

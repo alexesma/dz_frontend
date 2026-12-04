@@ -12,26 +12,6 @@ const blobErrors = (request) => request.catch(async (error) => {
     throw error;
 });
 
-export async function openOzonPdf(request, filename) {
-    const popup = window.open('', '_blank');
-    try {
-        const { data } = await request;
-        const url = URL.createObjectURL(data);
-        if (popup) {
-            popup.location.href = url;
-        } else {
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = filename;
-            link.click();
-        }
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (error) {
-        popup?.close();
-        throw error;
-    }
-}
-
 export const getOzonStatus = () => api.get('/ozon/status');
 export const checkOzonAccess = () => api.post('/ozon/check');
 export const getOzonRecords = (dataset, params) => api.get(`/ozon/records/${dataset}`, { params });
@@ -166,3 +146,5 @@ export const clearChangedOzonPayout = (period, index, transactionId) =>
     api.delete(`/ozon/payout/${encodeURIComponent(period)}/${index}/match`, {
         params: { transaction_id: transactionId },
     });
+
+export const getOzonPhotos = (offer) => api.get(`/ozon/photos/${encodeURIComponent(offer)}`);

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Descriptions, Image, Input, InputNumber, Modal, Space, Spin, Tag, Typography, message } from 'antd';
+import { EditOutlined, PictureOutlined } from '@ant-design/icons';
+import { AutopartPopup } from './AutopartPopup';
 import { getAutopartDetail } from '../api/autoparts';
 import {
     archiveOzonProduct, generateOzonBarcode, getOzonPrices, sendOzonPhotos, setOzonPrice, updateOzonContent,
@@ -9,7 +11,7 @@ const problem = (error) => typeof error.response?.data?.detail === 'string'
     ? error.response.data.detail
     : 'Не удалось выполнить запрос.';
 
-export default function OzonProductCard({ row, onClose, writesEnabled }) {
+export default function OzonProductCard({ row, onClose, writesEnabled, onPhotos, onLocalSaved, onMap }) {
     const [price, setPrice] = useState(null);
     const [newPrice, setNewPrice] = useState(null);
     const [saving, setSaving] = useState(false);
@@ -17,6 +19,8 @@ export default function OzonProductCard({ row, onClose, writesEnabled }) {
     const [detail, setDetail] = useState(null);
     const [error, setError] = useState('');
     const [editing, setEditing] = useState(false);
+    const [localOpen, setLocalOpen] = useState(false);
+    const [localRevision, setLocalRevision] = useState(0);
     const [draft, setDraft] = useState({ name: '', description: '' });
     const workflow = row.workflow;
 
@@ -24,10 +28,10 @@ export default function OzonProductCard({ row, onClose, writesEnabled }) {
         if (!workflow?.autopart_id) return undefined;
         let active = true;
         getAutopartDetail(workflow.autopart_id)
-            .then(({ data }) => { if (active) setDetail(data); })
+            .then(({ data }) => { if (active) { setDetail(data); setError(''); } })
             .catch(() => { if (active) setError('Не удалось загрузить карточку номенклатуры.'); });
         return () => { active = false; };
-    }, [workflow?.autopart_id]);
+    }, [workflow?.autopart_id, localRevision]);
 
     useEffect(() => {
         let active = true;
@@ -83,16 +87,19 @@ export default function OzonProductCard({ row, onClose, writesEnabled }) {
     }
 
     return <Modal open width={720} footer={null} onCancel={onClose}
-        title={workflow ? `${workflow.brand} ${workflow.oem} · ${workflow.name}` : row.id}>
+        title={detail?.name || workflow?.name || row.data.name || row.id}>
         <Descriptions size="small" column={2} bordered title="Ozon">
-            <Descriptions.Item label="Артикул Ozon">{row.id}</Descriptions.Item>
+            <Descriptions.Item label="Артикул Ozon">
+                <Space>{row.id}<Button type="text" size="small" icon={<PictureOutlined />}
+                    aria-label="Фото Ozon" title="Фото Ozon" onClick={() => onPhotos(row.id)} /></Space>
+            </Descriptions.Item>
             <Descriptions.Item label="ID товара">{row.data.product_id}</Descriptions.Item>
             <Descriptions.Item label="Остатки" span={2}>
                 {(row.data.stocks || []).map((stock, index) => <div key={index}>
                     {stock.type || stock.source || 'Схема'}: {stock.present ?? '—'} в наличии, {stock.reserved ?? '—'} в резерве
                 </div>)}
             </Descriptions.Item>
-            {workflow && <Descriptions.Item label="НДС">
+            {workflow?.vat_rate != null && <Descriptions.Item label="НДС">
                 {Number(workflow.vat_rate) === 0 ? 'без НДС' : `${workflow.vat_rate}%`}
             </Descriptions.Item>}
             {workflow?.kit?.length > 0 && <Descriptions.Item label="Состав комплекта" span={2}>
@@ -122,7 +129,15 @@ export default function OzonProductCard({ row, onClose, writesEnabled }) {
             <Button disabled={actionPending} onClick={() => run(() => archiveOzonProduct(row.id, false), 'Товар возвращён из архива.')}>Вернуть из архива</Button>
         </Space>}
         <div style={{ height: 16 }} />
-        {!workflow && <Alert showIcon type="warning" message="Товар не сопоставлен с номенклатурой DragonZap." />}
+        {workflow?.autopart_id ? <Button icon={<EditOutlined />} onClick={() => setLocalOpen(true)}
+            style={{ marginBottom: 12 }}>Редактировать в DragonZap</Button>
+            : <Alert showIcon type="warning" message="Укажите связанную карточку DragonZap."
+                action={<Button size="small" onClick={onMap}>Сопоставить</Button>} />}
+        {localOpen && <AutopartPopup open autopartId={workflow.autopart_id} onClose={() => setLocalOpen(false)}
+            onSaved={() => {
+                setLocalRevision((value) => value + 1);
+                onLocalSaved();
+            }} />}
         {error && <Alert showIcon type="error" message={error} />}
         {workflow && !detail && !error && <Spin />}
         {detail && <>
