@@ -8,6 +8,7 @@
  */
 import React, { useState } from 'react';
 import { Button, Modal, Spin, Tooltip } from 'antd';
+import ProviderPage from './ProviderPage';
 
 export const EmbeddedPagePopup = ({ url, title, open, onClose, onAfterClose }) => {
     const [loaded, setLoaded] = useState(false);
@@ -59,22 +60,36 @@ const LinkButton = ({ children, tooltip, onClick, strong }) => (
     </Tooltip>
 );
 
-/** Имя поставщика → полная карточка в окне. После закрытия вызывается onClosed. */
+/**
+ * Имя поставщика → полная карточка в окне (с редактированием, без удаления).
+ * Карточка рендерится прямо в приложении, без iframe: iframe заново грузил
+ * сайт и стили antd, из-за чего окно открывалось десятки секунд.
+ * После закрытия вызывается onClosed.
+ */
 export const ProviderLink = ({ providerId, name, onClosed }) => {
     const [open, setOpen] = useState(false);
     if (!providerId) return <span>{name || '—'}</span>;
+    const close = () => {
+        setOpen(false);
+        onClosed?.();
+    };
     return (
         <>
             <LinkButton strong tooltip="Открыть карточку поставщика" onClick={() => setOpen(true)}>
                 {name || `Поставщик #${providerId}`}
             </LinkButton>
-            <EmbeddedPagePopup
+            <Modal
                 open={open}
+                onCancel={close}
+                footer={null}
                 title={`Поставщик: ${name || `#${providerId}`}`}
-                url={`/providers/${providerId}/edit?embedded=1`}
-                onClose={() => setOpen(false)}
-                onAfterClose={onClosed}
-            />
+                width="min(1240px, 98vw)"
+                centered
+                destroyOnClose
+                styles={{ body: { maxHeight: '82vh', overflowY: 'auto', background: '#fff' } }}
+            >
+                {open && <ProviderPage popupProviderId={providerId} onClose={close} />}
+            </Modal>
         </>
     );
 };

@@ -198,19 +198,35 @@ const externalSourceOptions = [
     { value: "DIADOC_BOX", label: "DIADOC_BOX" },
 ];
 
-const ProviderPage = () => {
+// popupProviderId — карточка открыта в окне поверх другой страницы (например,
+// из документа поступления): адрес браузера не трогаем, вкладка хранится
+// локально, удаление поставщика скрыто. Окно рендерится прямо в приложении, а не
+// в iframe: iframe заново грузил весь сайт и стили antd при каждом открытии.
+const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
     const { user } = useAuth();
-    const { providerId: providerIdParam } = useParams();
+    const { providerId: routeProviderId } = useParams();
+    const providerIdParam = popupProviderId != null ? String(popupProviderId) : routeProviderId;
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
-    const embedded = searchParams.get('embedded') === '1';
+    const isPopup = popupProviderId != null;
+    const embedded = isPopup || searchParams.get('embedded') === '1';
+    const leavePage = () => {
+        if (isPopup) onClose?.();
+        else navigate("/providers");
+    };
     const [providerFormTab, setProviderFormTab] = useState("main");
-    const pageTab = ["main", "prices", "responses", "rules"].includes(
+    const [popupPageTab, setPopupPageTab] = useState("main");
+    const urlPageTab = ["main", "prices", "responses", "rules"].includes(
         searchParams.get("tab")
     )
         ? searchParams.get("tab")
         : (searchParams.get("pricelist_review") ? "prices" : "main");
+    const pageTab = isPopup ? popupPageTab : urlPageTab;
     const handlePageTabChange = (key) => {
+        if (isPopup) {
+            setPopupPageTab(key);
+            return;
+        }
         setSearchParams((current) => {
             const next = new URLSearchParams(current);
             next.set("tab", key);
@@ -595,7 +611,7 @@ const ProviderPage = () => {
         // защита от кривого урла /providers/undefined/edit или /providers/abc/edit
         if (!providerId || Number.isNaN(providerId)) {
             message.error("Некорректный идентификатор поставщика");
-            navigate("/providers");
+            leavePage();
             return;
         }
 
@@ -662,11 +678,13 @@ const ProviderPage = () => {
                 });
             } catch (err) {
                 message.error(err?.message || "Ошибка загрузки поставщика");
-                navigate("/providers");
+                leavePage();
             } finally {
                 setLoading(false);
             }
         })();
+        // leavePage зависит только от navigate/onClose; перезагрузка при их смене не нужна.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isNew, providerId, providerForm, navigate]);
 
     useEffect(() => {
@@ -2889,7 +2907,7 @@ const ProviderPage = () => {
                     </Button>
                 )}
 
-                {!isNew && (
+                {!isNew && !embedded && (
                     <Popconfirm
                         title="Удалить поставщика?"
                         description="Это действие необратимо"
