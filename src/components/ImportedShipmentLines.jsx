@@ -7,10 +7,12 @@
  * товара или не найден), стоят отдельным списком «на сопоставление».
  */
 import React, { useRef, useState } from 'react';
-import { Alert, Button, Card, Popover, Select, Space, Table, Tag, Tooltip, Typography, message } from 'antd';
+import { Alert, Button, Card, Form, Input, Modal, Popover, Select, Space, Table, Tag, Tooltip, Typography, message } from 'antd';
 import { CheckCircleOutlined, QrcodeOutlined, WarningOutlined } from '@ant-design/icons';
 import api from '../api';
 import { searchAutopartsByOem } from '../api/autoparts';
+import { lookupBrands } from '../api/brands';
+import { describeApiError } from '../utils/apiError';
 import { OpenProductButton } from './AutopartPopup';
 import { OrderLinks } from './OrderPopup';
 
@@ -66,14 +68,64 @@ const ReviewTable = ({ shipment, onChanged }) => {
         if (!autopartId) { message.warning('Выберите позицию номенклатуры'); return; }
         setSaving(index);
         try {
-            await api.post(`/inventory/shipments/${shipment.id}/import-review/${index}/match`, { autopart_id: autopartId });
+            await api.post(
+                `/inventory/shipments/${shipment.id}/import-review/${index}/match`,
+                { autopart_id: autopartId },
+                { timeout: 120000 },
+            );
             message.success('Строка сопоставлена');
             setPicked({});
             onChanged();
         } catch (err) {
-            message.error(err?.response?.data?.detail || 'Не удалось сопоставить');
+            message.error(describeApiError(err, 'Не удалось сопоставить'));
+            // Запрос мог выполниться на сервере, но ответ не дошёл: обновим карточку.
+            if (!err?.response) onChanged();
         } finally {
             setSaving(null);
+        }
+    };
+
+    const [createFor, setCreateFor] = useState(null);
+    const [brandOptions, setBrandOptions] = useState([]);
+    const [creating, setCreating] = useState(false);
+    const [form] = Form.useForm();
+    const brandTimer = useRef(null);
+
+    const searchBrands = (q) => {
+        clearTimeout(brandTimer.current);
+        brandTimer.current = setTimeout(async () => {
+            try {
+                const res = await lookupBrands(q || '', 30);
+                const list = Array.isArray(res.data) ? res.data : (res.data?.items || []);
+                setBrandOptions(list.map((b) => ({ value: b.id, label: b.name })));
+            } catch { /* ignore */ }
+        }, 250);
+    };
+
+    const openCreate = (row) => {
+        setCreateFor(row);
+        form.setFieldsValue({ brand_id: undefined, oem_number: row.article, name: (row.name || '').replace(/^"|"$/g, '') });
+        searchBrands('DRAGONZAP');
+    };
+
+    const submitCreate = async () => {
+        const values = await form.validateFields();
+        setCreating(true);
+        try {
+            await api.post(
+                `/inventory/shipments/${shipment.id}/import-review/${createFor.index}/create`,
+                values,
+                { timeout: 120000 },
+            );
+            message.success('Позиция создана и сопоставлена');
+            setCreateFor(null);
+            setPicked({});
+            onChanged();
+        } catch (err) {
+            message.error(describeApiError(err, 'Не удалось создать позицию'));
+            if (!err?.response) onChanged();
+        } finally {
+            setCreating(false);
         }
     };
 
@@ -100,7 +152,7 @@ const ReviewTable = ({ shipment, onChanged }) => {
                     { title: 'Маркировка', dataIndex: 'marking_codes', width: 110, render: (v) => <CodesTag codes={v} /> },
                     {
                         title: 'Позиция в системе',
-                        width: 330,
+                        width: 400,
                         render: (_, row) => (
                             <Space.Compact style={{ width: '100%' }}>
                                 <Select
@@ -116,11 +168,41 @@ const ReviewTable = ({ shipment, onChanged }) => {
                                 <Button type="primary" style={{ flex: "none" }} loading={saving === row.index} onClick={() => match(row.index)}>
                                     Связать
                                 </Button>
+                                <Tooltip title="Создать новую позицию номенклатуры из этой строки УПД">
+                                    <Button style={{ flex: 'none' }} onClick={() => openCreate(row)}>Создать</Button>
+                                </Tooltip>
                             </Space.Compact>
                         ),
                     },
                 ]}
             />
+            <Modal
+                open={!!createFor}
+                title="Создать позицию из строки УПД"
+                okText="Создать и сопоставить"
+                cancelText="Отмена"
+                confirmLoading={creating}
+                onOk={submitCreate}
+                onCancel={() => setCreateFor(null)}
+                destroyOnClose
+            >
+                <Text type="secondary">
+                    Количество, цена, НДС, ГТД, страна и коды маркировки подтянутся из строки УПД.
+                    Если пара «бренд + артикул» уже есть в номенклатуре, будет использована она.
+                </Text>
+                <Form form={form} layout="vertical" style={{ marginTop: 12 }}>
+                    <Form.Item name="brand_id" label="Бренд" rules={[{ required: true, message: 'Выберите бренд' }]}>
+                        <Select showSearch filterOption={false} options={brandOptions} onSearch={searchBrands}
+                            placeholder="Начните вводить бренд" />
+                    </Form.Item>
+                    <Form.Item name="oem_number" label="Артикул" rules={[{ required: true, message: 'Укажите артикул' }]}>
+                        <Input />
+                    </Form.Item>
+                    <Form.Item name="name" label="Название">
+                        <Input />
+                    </Form.Item>
+                </Form>
+            </Modal>
         </Card>
     );
 };

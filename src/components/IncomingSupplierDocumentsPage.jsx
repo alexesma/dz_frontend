@@ -468,6 +468,7 @@ const IncomingSupplierDocumentsPage = () => {
             if (filters.search) {
                 // search by number covers all periods
                 params.search = filters.search;
+                params.limit = 300;
             } else if (filters.dateRange?.length === 2) {
                 params.date_from = filters.dateRange[0].format('YYYY-MM-DD');
                 params.date_to = filters.dateRange[1].format('YYYY-MM-DD');
