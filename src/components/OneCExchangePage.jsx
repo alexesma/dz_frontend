@@ -61,6 +61,7 @@ import {
     sendOneCEnterpriseDataEvent,
     updateOneCEnterpriseAuto,
 } from '../api/oneC';
+import { describeApiError } from '../utils/apiError';
 
 const { Text, Paragraph } = Typography;
 const { RangePicker } = DatePicker;
@@ -175,8 +176,7 @@ const OneCExchangePage = () => {
             setExchangeCards(cardsResponse.data?.items || []);
         } catch (err) {
             message.error(
-                err?.response?.data?.detail ||
-                    'Не удалось загрузить статус обмена с 1С'
+                describeApiError(err, 'Не удалось загрузить статус обмена с 1С')
             );
         } finally {
             setStatusLoading(false);
@@ -221,7 +221,7 @@ const OneCExchangePage = () => {
             );
         } catch (err) {
             message.error(
-                err?.response?.data?.detail || 'Не удалось скачать файл'
+                describeApiError(err, 'Не удалось скачать файл')
             );
         } finally {
             setDownloadingKey(null);
@@ -238,8 +238,7 @@ const OneCExchangePage = () => {
             await loadStatus();
         } catch (err) {
             message.error(
-                err?.response?.data?.detail ||
-                    'Не удалось вернуть отгрузки в очередь'
+                describeApiError(err, 'Не удалось вернуть отгрузки в очередь')
             );
         } finally {
             setResetting(false);
@@ -251,7 +250,7 @@ const OneCExchangePage = () => {
         try {
             await downloadOneCIncoming(filename);
         } catch (err) {
-            message.error(err?.response?.data?.detail || 'Не удалось скачать сообщение УНФ');
+            message.error(describeApiError(err, 'Не удалось скачать сообщение УНФ'));
         } finally {
             setDownloadingKey(null);
         }
@@ -267,7 +266,7 @@ const OneCExchangePage = () => {
             await loadStatus();
         } catch (err) {
             message.error(
-                err?.response?.data?.detail || 'Не удалось повторить событие'
+                describeApiError(err, 'Не удалось повторить событие')
             );
         } finally {
             setRetryingEventId(null);
@@ -283,7 +282,7 @@ const OneCExchangePage = () => {
             setReceiptIdToPrepare(null);
             await loadStatus();
         } catch (err) {
-            message.error(err?.response?.data?.detail || 'Не удалось подготовить поступление');
+            message.error(describeApiError(err, 'Не удалось подготовить поступление'));
         } finally {
             setPreparingReceipt(false);
         }
@@ -296,7 +295,7 @@ const OneCExchangePage = () => {
             message.success(`Сообщение №${data.message_no} размещено для УНФ`);
             await loadStatus();
         } catch (err) {
-            message.error(err?.response?.data?.detail || 'Не удалось отправить сообщение в УНФ');
+            message.error(describeApiError(err, 'Не удалось отправить сообщение в УНФ'));
         } finally {
             setSendingEventId(null);
         }
@@ -309,7 +308,7 @@ const OneCExchangePage = () => {
             message.success(`Возвращено в очередь документов: ${data?.requeued || 0}`);
             await loadStatus();
         } catch (err) {
-            message.error(err?.response?.data?.detail || 'Не удалось повторить подготовку');
+            message.error(describeApiError(err, 'Не удалось повторить подготовку'));
         } finally {
             setRetryingEnterpriseId(null);
         }
@@ -322,7 +321,7 @@ const OneCExchangePage = () => {
             message.success('Ошибка подготовки снята; документ снова доступен автоотправке');
             await loadStatus();
         } catch (err) {
-            message.error(err?.response?.data?.detail || 'Не удалось повторить подготовку');
+            message.error(describeApiError(err, 'Не удалось повторить подготовку'));
         } finally {
             setRetryingEnterpriseId(null);
         }
@@ -334,7 +333,7 @@ const OneCExchangePage = () => {
             const { data } = await getOneCEnterpriseHistoryAudit();
             setHistoryAudit(data);
         } catch (err) {
-            message.error(err?.response?.data?.detail || 'Не удалось проверить историю');
+            message.error(describeApiError(err, 'Не удалось проверить историю'));
         } finally {
             setHistoryLoading(false);
         }
@@ -347,7 +346,7 @@ const OneCExchangePage = () => {
             message.success(`Подготовлено документов: ${data.count}`);
             await Promise.all([handleHistoryAudit(), loadStatus()]);
         } catch (err) {
-            message.error(err?.response?.data?.detail || 'Не удалось подготовить историю');
+            message.error(describeApiError(err, 'Не удалось подготовить историю'));
         } finally {
             setHistoryBackfilling(false);
         }
@@ -359,7 +358,7 @@ const OneCExchangePage = () => {
             const { data } = await getOneCOpeningBalancePreview();
             setOpeningPreview(data);
         } catch (err) {
-            message.error(err?.response?.data?.detail || 'Не удалось собрать остатки');
+            message.error(describeApiError(err, 'Не удалось собрать остатки'));
         } finally {
             setOpeningLoading(false);
         }
@@ -372,7 +371,7 @@ const OneCExchangePage = () => {
             message.success(`Документ №${data.document_id} поставлен в очередь обмена (строк: ${data.lines})`);
             await Promise.all([handleOpeningPreview(), loadStatus()]);
         } catch (err) {
-            message.error(err?.response?.data?.detail || 'Не удалось создать документ остатков');
+            message.error(describeApiError(err, 'Не удалось создать документ остатков'));
         } finally {
             setOpeningCreating(false);
         }
@@ -385,7 +384,7 @@ const OneCExchangePage = () => {
             message.success(`Исключено из автообмена: ${data.count}`);
             await Promise.all([handleHistoryAudit(), loadStatus()]);
         } catch (err) {
-            message.error(err?.response?.data?.detail || 'Не удалось поместить документы в карантин');
+            message.error(describeApiError(err, 'Не удалось поместить документы в карантин'));
         } finally {
             setHistoryQuarantining(false);
         }
@@ -398,7 +397,7 @@ const OneCExchangePage = () => {
             message.success('Документ возвращён в очередь');
             await Promise.all([handleHistoryAudit(), loadStatus()]);
         } catch (err) {
-            message.error(err?.response?.data?.detail || 'Не удалось вернуть документ в очередь');
+            message.error(describeApiError(err, 'Не удалось вернуть документ в очередь'));
         } finally {
             setRestoringEnterpriseId(null);
         }
@@ -417,7 +416,7 @@ const OneCExchangePage = () => {
             message.success(enabled ? 'Автоматический обмен включён' : 'Настройки обмена сохранены');
             await loadStatus();
         } catch (err) {
-            message.error(err?.response?.data?.detail || 'Не удалось сохранить настройки обмена');
+            message.error(describeApiError(err, 'Не удалось сохранить настройки обмена'));
         } finally {
             setAutoSettingsSaving(false);
         }
@@ -435,8 +434,8 @@ const OneCExchangePage = () => {
             }
             await loadStatus();
         } catch (err) {
-            setDispatchResult({ note: err?.response?.data?.detail || 'Не удалось отправить следующую партию' });
-            message.error(err?.response?.data?.detail || 'Не удалось отправить следующую партию');
+            setDispatchResult({ note: describeApiError(err, 'Не удалось отправить следующую партию') });
+            message.error(describeApiError(err, 'Не удалось отправить следующую партию'));
         } finally {
             setDispatchingEnterprise(false);
         }
@@ -1283,8 +1282,7 @@ const OneCExchangePage = () => {
                                     await loadStatus();
                                 } catch (err) {
                                     message.error(
-                                        err?.response?.data?.detail ||
-                                            'Не удалось загрузить файл'
+                                        describeApiError(err, 'Не удалось загрузить файл')
                                     );
                                     onError(err);
                                 } finally {

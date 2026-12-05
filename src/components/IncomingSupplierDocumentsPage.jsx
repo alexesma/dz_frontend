@@ -64,6 +64,7 @@ import CrossDockingLabelsModal from './CrossDockingLabelsModal';
 import ReceiptMarkingPanel, { ReceiptMarkingBadge } from './ReceiptMarkingPanel';
 import { markingItemBadge } from './receiptMarkingUtils';
 import { usePrintDelivery } from '../utils/usePrintDelivery';
+import { describeApiError } from '../utils/apiError';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -477,8 +478,8 @@ const IncomingSupplierDocumentsPage = () => {
             const receiptRows = response.data || [];
             setRows(receiptRows);
             loadDiadocReceiptLinks(receiptRows);
-        } catch {
-            message.error('Не удалось загрузить документы поступления');
+        } catch (error) {
+            message.error(describeApiError(error, 'Не удалось загрузить документы поступления'));
         } finally {
             setLoading(false);
         }
@@ -508,8 +509,8 @@ const IncomingSupplierDocumentsPage = () => {
         try {
             const { data } = await getSupplierReceipt(receiptId);
             setDetailReceipt(data);
-        } catch {
-            message.error('Не удалось загрузить документ');
+        } catch (error) {
+            message.error(describeApiError(error, `Не удалось загрузить документ поступления №${receiptId}`));
             setDetailVisible(false);
         } finally {
             setDetailLoading(false);

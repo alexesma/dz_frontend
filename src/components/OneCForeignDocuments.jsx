@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Card, Checkbox, Table, Tag, Typography, message } from 'antd';
 
 import { listOneCForeignDocuments, markOneCForeignDocumentReviewed } from '../api/oneC';
+import { describeApiError } from '../utils/apiError';
 
 const { Text } = Typography;
 
@@ -23,7 +24,7 @@ const OneCForeignDocuments = () => {
             const { data } = await listOneCForeignDocuments({ include_reviewed: includeReviewed });
             setRows(data || []);
         } catch (error) {
-            message.error(error?.response?.data?.detail || 'Не удалось загрузить журнал документов УНФ');
+            message.error(describeApiError(error, 'Не удалось загрузить журнал документов УНФ'));
         } finally {
             setLoading(false);
         }
@@ -35,7 +36,7 @@ const OneCForeignDocuments = () => {
             await markOneCForeignDocumentReviewed(row.id);
             await load();
         } catch (error) {
-            message.error(error?.response?.data?.detail || 'Не удалось отметить документ');
+            message.error(describeApiError(error, 'Не удалось отметить документ'));
         }
     };
 

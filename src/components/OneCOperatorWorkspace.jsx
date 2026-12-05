@@ -8,6 +8,7 @@ import {
     previewOneCShipmentReapply,
     retryOneCShipmentShortage,
 } from '../api/oneC';
+import { describeApiError } from '../utils/apiError';
 
 const { RangePicker } = DatePicker;
 const { Text } = Typography;
@@ -19,7 +20,7 @@ const skipReasons = {
 };
 
 const showDate = (date) => date ? dayjs(date).format('DD.MM.YYYY') : '—';
-const showError = (error, fallback) => message.error(error?.response?.data?.detail || fallback);
+const showError = (error, fallback) => message.error(describeApiError(error, fallback));
 
 function IssueTable({ kind }) {
     const [rows, setRows] = useState([]);
