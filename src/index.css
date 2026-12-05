@@ -2661,3 +2661,90 @@ body:has(.app-embedded) {
     display: none;
   }
 }
+
+.ozon-stock-balance {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.ozon-stock-balance .ant-tag {
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ozon-stock-balance .ozon-muted {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ozon-stock-mobile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ozon-readable-text {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.ozon-orders-table .ozon-return-status .ant-tag.ozon-status {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.ozon-order-details .ant-descriptions-item-content {
+  overflow-wrap: anywhere;
+}
+.ozon-finance-info {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+}
+.ozon-finance-info .ant-btn-link {
+  padding-inline: 0;
+}
+.ozon-finance-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.ozon-finance-metrics > div {
+  padding: 8px 10px;
+  border: 1px solid #e8edf2;
+  border-radius: 6px;
+  background: #f7f9fc;
+}
+.ozon-finance-metrics strong {
+  display: block;
+}
+.ozon-finance-breakdown {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+.ozon-finance-breakdown > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #edf1f5;
+}
+.ozon-finance-breakdown span {
+  overflow-wrap: anywhere;
+}
+.ozon-finance-breakdown strong {
+  flex-shrink: 0;
+}

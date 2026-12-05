@@ -184,6 +184,14 @@ export function OzonWorkflowDialog({ selection, onClose, refresh }) {
     const [form] = Form.useForm();
     const [query, setQuery] = useState('');
     const [options, setOptions] = useState([]);
+    const [suggestions, setSuggestions] = useState([]);
+    const [selectedPart, setSelectedPart] = useState(() => type === 'map' && row.workflow?.autopart_id
+        ? {
+            value: row.workflow.autopart_id,
+            label: [[row.workflow.brand, row.workflow.oem].filter(Boolean).join(' '), row.workflow.name]
+                .filter(Boolean).join(' · ') || 'Связанная запчасть',
+        }
+        : null);
     const [warehouses, setWarehouses] = useState([]);
     const payerInn = Form.useWatch('payer_inn', form);
     const [payoutOptions, setPayoutOptions] = useState([]);
@@ -195,10 +203,14 @@ export function OzonWorkflowDialog({ selection, onClose, refresh }) {
         let active = true;
         getOzonOfferSuggestions(row.id).then(({ data }) => {
             if (!active || !data.items.length) return;
-            setOptions(data.items.map((part) => ({
+            const matches = data.items.map((part) => ({
                 value: part.id, label: `${part.brand} ${part.oem_number} · ${part.name}`,
-            })));
-            if (!row.workflow) form.setFieldValue('autopart_id', data.items[0].id);
+            }));
+            setSuggestions(matches);
+            if (!form.getFieldValue('autopart_id')) {
+                setSelectedPart(matches[0]);
+                form.setFieldValue('autopart_id', matches[0].value);
+            }
         }).catch(() => {});
         return () => { active = false; };
     }, [type, row.id, row.workflow, form]);
@@ -238,6 +250,10 @@ export function OzonWorkflowDialog({ selection, onClose, refresh }) {
         return () => { active = false; };
     }, [type, row.id, index, payerInn]);
 
+    const mapOptions = query.trim() ? options : suggestions;
+    const displayedParts = selectedPart && !mapOptions.some((part) => part.value === selectedPart.value)
+        ? [selectedPart, ...mapOptions] : mapOptions;
+
     async function save(values) {
         setSaving(true);
         setError('');
@@ -262,7 +278,9 @@ export function OzonWorkflowDialog({ selection, onClose, refresh }) {
             initialValues={type === 'map' ? { autopart_id: row.workflow?.autopart_id, vat_rate: row.workflow?.vat_rate } : {}}>
             {type === 'map' && <>
                 <Form.Item name="autopart_id" label="Номенклатура DragonZap" rules={[{ required: true }]}>
-                    <Select showSearch onSearch={setQuery} filterOption={false} options={options} placeholder="Подсказки уже подставлены; для поиска введите артикул (без бренда)" />
+                    <Select showSearch onSearch={setQuery} filterOption={false} options={displayedParts}
+                        onChange={(_, option) => setSelectedPart(option)}
+                        placeholder="Введите артикул без бренда" />
                 </Form.Item>
                 <Form.Item name="vat_rate" label="Ставка НДС, %" rules={[{ required: true }]}>
                     <InputNumber stringMode min={0} max={100} precision={2} />

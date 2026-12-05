@@ -92,7 +92,7 @@ export const updateOzonContent = (offer, data) =>
 export const generateOzonBarcode = (offer) =>
     api.post(`/ozon/barcodes/${encodeURIComponent(offer)}`);
 export const getOzonSellerRating = () => api.get('/ozon/seller-rating', { timeout: 60000 });
-export const getOzonDeliveryMethods = () => api.get('/ozon/delivery-methods', { timeout: 60000 });
+export const getOzonDeliveryMethods = (params) => api.get('/ozon/delivery-methods', { params, timeout: 60000 });
 export const getOzonLabels = (numbers) => blobErrors(
     api.get('/ozon/labels', {
         responseType: 'blob', params: { numbers }, paramsSerializer: { indexes: null },
@@ -148,3 +148,9 @@ export const clearChangedOzonPayout = (period, index, transactionId) =>
     });
 
 export const getOzonPhotos = (offer) => api.get(`/ozon/photos/${encodeURIComponent(offer)}`);
+
+
+export const renameOzonWarehouse = (id, name) =>
+    api.post(`/ozon/warehouses/${encodeURIComponent(id)}/rename`, { name }, { timeout: 60000 });
+export const getOzonWarehouseOperation = (operationId) =>
+    api.get('/ozon/warehouses/operation-status', { params: { operation_id: operationId } });
