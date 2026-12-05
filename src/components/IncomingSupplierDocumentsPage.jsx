@@ -37,6 +37,7 @@ import {
     EditOutlined,
     FileTextOutlined,
     LinkOutlined,
+    MailOutlined,
     PlusOutlined,
     PrinterOutlined,
     RollbackOutlined,
@@ -939,23 +940,37 @@ const IncomingSupplierDocumentsPage = () => {
     };
 
     // ── list columns ────────────────────────────────────────────────────────
+    // Таблица без горизонтальной прокрутки: связанные данные собраны в одну
+    // ячейку в две строки (основное крупно, дополнительное серым мелко).
+    const listLine = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+    const subText = { ...listLine, fontSize: 12, color: '#8c8c8c' };
     const columns = [
         {
-            title: 'ID', dataIndex: 'id', key: 'id', width: 70,
-            render: (v) => `#${v}`,
+            title: 'Документ', key: 'document', width: '15%',
+            render: (_, row) => {
+                const num = row.document_number || 'б/н';
+                const dt = row.document_date ? dayjs(row.document_date).format('DD.MM.YYYY') : '—';
+                return (
+                    <div style={{ minWidth: 0 }}>
+                        <Tooltip title={num}><div style={listLine}><Text strong>{num}</Text></div></Tooltip>
+                        <div style={subText}>#{row.id} · {dt}</div>
+                    </div>
+                );
+            },
         },
         {
-            title: 'Поставщик', dataIndex: 'provider_name', key: 'provider_name',
-            width: 200, ellipsis: true, render: (v) => v || '—',
-        },
-        {
-            title: 'Склад', dataIndex: 'warehouse_name', key: 'warehouse_name',
-            width: 160, ellipsis: true, render: (v) => v || '—',
-        },
-        {
-            title: 'Статус', key: 'status', width: 110,
+            title: 'Поставщик / склад', key: 'provider', width: '22%',
             render: (_, row) => (
-                <Space direction="vertical" size={2}>
+                <div style={{ minWidth: 0 }}>
+                    <Tooltip title={row.provider_name}><div style={listLine}>{row.provider_name || '—'}</div></Tooltip>
+                    <Tooltip title="Склад"><div style={subText}>{row.warehouse_name || '—'}</div></Tooltip>
+                </div>
+            ),
+        },
+        {
+            title: 'Статус', key: 'status', width: '15%',
+            render: (_, row) => (
+                <Space size={[0, 2]} wrap>
                     {row.is_technical
                         ? (
                             <Tooltip title="Приход под реализацию из УПД: товар ещё не оприходован настоящим поступлением. В УНФ не уходит, заменится настоящим автоматически.">
@@ -979,23 +994,15 @@ const IncomingSupplierDocumentsPage = () => {
                 </Space>
             ),
         },
-        {
-            title: 'Документ', key: 'document', width: 200,
-            render: (_, row) => {
-                const num = row.document_number || 'б/н';
-                const dt = row.document_date ? dayjs(row.document_date).format('DD.MM.YYYY') : '—';
-                return `${num} · ${dt}`;
-            },
-        },
         ...(canUseDiadoc ? [{
-            title: 'Источник', key: 'source', width: 180,
+            title: 'Источник', key: 'source', width: '14%',
             render: (_, row) => {
                 const doc = diadocByReceiptId[row.id];
                 if (!doc) {
                     return <Text type="secondary">Почта / вручную</Text>;
                 }
                 return (
-                    <Space size={[4, 4]} wrap>
+                    <Space size={[0, 2]} wrap>
                         <Tag color="blue">Диадок</Tag>
                         <Tag color={DIADOC_STATUS_COLORS[doc.status] || 'default'}>
                             {DIADOC_STATUS_LABELS[doc.status] || doc.status}
@@ -1013,31 +1020,33 @@ const IncomingSupplierDocumentsPage = () => {
             },
         }] : []),
         {
-            title: 'Создан', dataIndex: 'created_at', key: 'created_at', width: 130,
-            render: (v) => v ? dayjs(v).format('DD.MM.YY HH:mm') : '—',
-        },
-        {
-            title: 'Строк', key: 'items_count', width: 70, align: 'right',
-            render: (_, row) => row.items?.length || 0,
-        },
-        {
-            title: 'Сумма', key: 'total_sum', width: 110, align: 'right',
+            title: 'Сумма / строк', key: 'total_sum', width: '11%', align: 'right',
             render: (_, row) => {
                 const sum = (row.items || []).reduce((s, item) => {
                     const lineTotal = getLineTotalWithVat(item);
                     return s + (lineTotal ?? 0);
                 }, 0);
-                return sum > 0 ? formatMoney(sum) : '—';
+                return (
+                    <div style={{ whiteSpace: 'nowrap' }}>
+                        <div>{sum > 0 ? formatMoney(sum) : '—'}</div>
+                        <div style={{ fontSize: 12, color: '#8c8c8c' }}>{row.items?.length || 0} строк</div>
+                    </div>
+                );
             },
         },
         {
-            title: 'Действия', key: 'actions', width: 280,
+            title: 'Создан', dataIndex: 'created_at', key: 'created_at', width: 86,
+            render: (v) => (v ? (
+                <div style={{ whiteSpace: 'nowrap', lineHeight: 1.3 }}>
+                    <div>{dayjs(v).format('DD.MM.YY')}</div>
+                    <div style={{ fontSize: 12, color: '#8c8c8c' }}>{dayjs(v).format('HH:mm')}</div>
+                </div>
+            ) : '—'),
+        },
+        {
+            title: 'Действия', key: 'actions', width: 190,
             render: (_, row) => (
-                <Space size="small" wrap onClick={(e) => e.stopPropagation()}>
-                    <Button size="small" icon={<FileTextOutlined />}
-                        onClick={() => handleOpenDetail(row.id)}>
-                        Открыть
-                    </Button>
+                <Space size={4} wrap={false} onClick={(e) => e.stopPropagation()}>
                     {row.is_technical ? (
                         !row.replaced_at && (
                             <Button size="small" type="primary" onClick={() => openConvert(row)}>
@@ -1055,13 +1064,18 @@ const IncomingSupplierDocumentsPage = () => {
                             Провести
                         </Button>
                     )}
-                    <Button
-                        size="small"
-                        onClick={() => handleSendUpdEmail(row.id)}
-                        loading={sendingUpdId === row.id}
-                    >
-                        УПД на почту
-                    </Button>
+                    <Tooltip title="Открыть документ">
+                        <Button size="small" icon={<FileTextOutlined />}
+                            onClick={() => handleOpenDetail(row.id)} />
+                    </Tooltip>
+                    <Tooltip title="Отправить УПД на почту">
+                        <Button
+                            size="small"
+                            icon={<MailOutlined />}
+                            onClick={() => handleSendUpdEmail(row.id)}
+                            loading={sendingUpdId === row.id}
+                        />
+                    </Tooltip>
                     {!row.posted_at && !row.is_technical && (
                         <Popconfirm
                             title="Удалить документ?"
@@ -1069,9 +1083,10 @@ const IncomingSupplierDocumentsPage = () => {
                             cancelText="Отмена"
                             onConfirm={() => performDelete(row.id)}
                         >
-                            <Button size="small" danger loading={deletingId === row.id}>
-                                Удалить
-                            </Button>
+                            <Tooltip title="Удалить">
+                                <Button size="small" danger icon={<DeleteOutlined />}
+                                    loading={deletingId === row.id} />
+                            </Tooltip>
                         </Popconfirm>
                     )}
                 </Space>
@@ -1534,7 +1549,7 @@ const IncomingSupplierDocumentsPage = () => {
                         dataSource={rows.map((r) => ({ ...r, key: r.id }))}
                         columns={columns}
                         pagination={{ pageSize: 20, showSizeChanger: true }}
-                        scroll={{ x: 1200 }}
+                        tableLayout="fixed"
                         onRow={(row) => ({
                             onClick: (e) => {
                                 if (e.target.closest('button, .ant-select, .ant-popover')) return;
