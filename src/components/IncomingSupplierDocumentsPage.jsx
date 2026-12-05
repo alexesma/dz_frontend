@@ -1,5 +1,6 @@
 import { OpenProductButton } from './AutopartPopup';
 import { ProviderLink, SupplierOrderLink } from './EmbeddedPopups';
+import CountrySelect from './CountrySelect';
 import { OrderLinks } from './OrderPopup';
 import { getClientContracts } from '../api/clientContracts';
 import { VAT_OPTIONS } from '../utils/vat';
@@ -1304,24 +1305,16 @@ const IncomingSupplierDocumentsPage = () => {
                 render: (_, row) => mkInput('gtd_code', row.id, 'ГТД'),
             },
             {
-                title: 'Страна / код', key: 'country', width: 150,
+                title: 'Страна', key: 'country', width: 150,
                 render: (_, row) => (
-                    <Space.Compact style={{ width: '100%' }}>
-                        <Input
-                            size="small"
-                            placeholder="Страна"
-                            value={editedItems[row.id]?.country_name ?? ''}
-                            onChange={(e) => setItemField(row.id, 'country_name', e.target.value)}
-                        />
-                        <Input
-                            size="small"
-                            placeholder="Код"
-                            maxLength={16}
-                            style={{ width: 56 }}
-                            value={editedItems[row.id]?.country_code ?? ''}
-                            onChange={(e) => setItemField(row.id, 'country_code', e.target.value)}
-                        />
-                    </Space.Compact>
+                    <CountrySelect
+                        code={editedItems[row.id]?.country_code}
+                        name={editedItems[row.id]?.country_name}
+                        onChange={({ code, name }) => {
+                            setItemField(row.id, 'country_code', code);
+                            setItemField(row.id, 'country_name', name);
+                        }}
+                    />
                 ),
             },
             {
@@ -1411,11 +1404,16 @@ const IncomingSupplierDocumentsPage = () => {
             ),
         },
         {
-            title: 'Страна', key: 'country', width: 100,
+            title: 'Страна', key: 'country', width: 140,
             render: (_, row) => (
-                <Input size="small" value={row.country_name}
-                    placeholder="Страна"
-                    onChange={(e) => updateNewItem(row._key, 'country_name', e.target.value)} />
+                <CountrySelect
+                    code={row.country_code}
+                    name={row.country_name}
+                    onChange={({ code, name }) => {
+                        updateNewItem(row._key, 'country_code', code);
+                        updateNewItem(row._key, 'country_name', name);
+                    }}
+                />
             ),
         },
         {

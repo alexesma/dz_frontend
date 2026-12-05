@@ -14,12 +14,18 @@ const fmt = (value) => (value ? new Date(value).toLocaleString('ru-RU') : '—')
 const UnfStockReconciliationCard = () => {
     const [data, setData] = useState(null);
     const [busy, setBusy] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(null);
 
     const load = useCallback(async () => {
+        setLoading(true);
+        setLoadError(null);
         try {
             setData((await getUnfStockReconciliation()).data);
         } catch (error) {
-            message.error(error?.response?.data?.detail || 'Не удалось загрузить сверку остатков');
+            setLoadError(error?.response?.status === 404 ? 'unavailable' : 'failed');
+        } finally {
+            setLoading(false);
         }
     }, []);
     useEffect(() => { void load(); }, [load]);
@@ -39,6 +45,19 @@ const UnfStockReconciliationCard = () => {
 
     const latest = data?.latest;
     const clean = latest && !latest.differences_total && !latest.unmatched_total;
+
+    if (loading) return <Card title="Сверка остатков с УНФ" loading />;
+
+    if (loadError) {
+        const unavailable = loadError === 'unavailable';
+        return (
+            <Card title="Сверка остатков с УНФ">
+                <Alert showIcon type={unavailable ? 'info' : 'warning'}
+                    message={unavailable ? 'Сверка остатков пока недоступна на сервере' : 'Не удалось загрузить сверку остатков'}
+                    action={!unavailable && <Button onClick={load}>Повторить</Button>} />
+            </Card>
+        );
+    }
 
     return (
         <Card
