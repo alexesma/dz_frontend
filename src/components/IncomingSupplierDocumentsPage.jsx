@@ -1,4 +1,8 @@
 import { OpenProductButton } from './AutopartPopup';
+import { ProviderLink, SupplierOrderLink } from './EmbeddedPopups';
+import { OrderLinks } from './OrderPopup';
+import { getClientContracts } from '../api/clientContracts';
+import { VAT_OPTIONS } from '../utils/vat';
 import React, {
     useCallback, useEffect, useRef, useState,
 } from 'react';
@@ -70,7 +74,14 @@ const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
 const { TextArea } = Input;
 
-const VAT_RATE = 0.22;
+const DEFAULT_VAT_RATE = 0.22;
+
+// Ставка документа (в процентах) → доля; для старых документов — 22%.
+const receiptVatShare = (receipt) => (
+    receipt?.vat_rate != null && receipt.vat_rate !== ''
+        ? Number(receipt.vat_rate) / 100
+        : DEFAULT_VAT_RATE
+);
 
 const getDefaultDateRange = () => {
     const today = dayjs();
@@ -348,6 +359,9 @@ const IncomingSupplierDocumentsPage = () => {
     const [searchParams, setSearchParams] = useSearchParams();
     const [providers, setProviders] = useState([]);
     const [warehouses, setWarehouses] = useState([]);
+    // Договоры поставщика текущего документа (режим правки) и формы создания.
+    const [receiptContracts, setReceiptContracts] = useState([]);
+    const [createContracts, setCreateContracts] = useState([]);
     const [rows, setRows] = useState([]);
     const [loading, setLoading] = useState(false);
     const [diadocByReceiptId, setDiadocByReceiptId] = useState({});
@@ -620,10 +634,29 @@ const IncomingSupplierDocumentsPage = () => {
         }
     };
 
+    // ── contracts ───────────────────────────────────────────────────────────
+    const loadContracts = useCallback(async (providerId, setter) => {
+        if (!providerId) { setter([]); return; }
+        try {
+            const { data } = await getClientContracts({ client_id: providerId, role: 'supplier' });
+            setter(data || []);
+        } catch {
+            setter([]);
+        }
+    }, []);
+
+    const contractOptions = (list) => list.map((c) => ({
+        value: c.id,
+        label: `${c.label}${c.is_active ? '' : ' (не действует)'}${c.is_main ? ' · основной' : ''}`,
+    }));
+
     // ── edit mode helpers ───────────────────────────────────────────────────
     const enterEditMode = () => {
         if (!detailReceipt) return;
+        loadContracts(detailReceipt.provider_id, setReceiptContracts);
         headerForm.setFieldsValue({
+            contract_id: detailReceipt.contract_id ?? undefined,
+            vat_rate: detailReceipt.vat_rate != null ? Number(detailReceipt.vat_rate) : undefined,
             warehouse_id: detailReceipt.warehouse_id ?? undefined,
             document_number: detailReceipt.document_number || '',
             document_date: detailReceipt.document_date
@@ -643,6 +676,7 @@ const IncomingSupplierDocumentsPage = () => {
                     ? Number(item.total_price_with_vat) : null,
                 gtd_code: item.gtd_code || '',
                 country_name: item.country_name || '',
+                country_code: item.country_code || '',
                 comment: item.comment || '',
                 warehouse_id: item.warehouse_id ?? null,
             };
@@ -671,7 +705,7 @@ const IncomingSupplierDocumentsPage = () => {
             _key: key,
             oem_number: '', brand_name: '', autopart_name: '',
             received_quantity: 1, price: null, total_price_with_vat: null,
-            gtd_code: '', country_name: '', comment: '',
+            gtd_code: '', country_name: '', country_code: '', comment: '',
             warehouse_id: null,
         }]);
     };
@@ -693,6 +727,8 @@ const IncomingSupplierDocumentsPage = () => {
             // save header
             await updateSupplierReceipt(detailReceipt.id, {
                 warehouse_id: headerVals.warehouse_id || null,
+                contract_id: headerVals.contract_id ?? null,
+                vat_rate: headerVals.vat_rate ?? null,
                 document_number: headerVals.document_number || null,
                 document_date: headerVals.document_date
                     ? headerVals.document_date.format('YYYY-MM-DD') : null,
@@ -712,6 +748,7 @@ const IncomingSupplierDocumentsPage = () => {
                         ? fields.total_price_with_vat : null,
                     gtd_code: fields.gtd_code || null,
                     country_name: fields.country_name || null,
+                    country_code: fields.country_code || null,
                     comment: fields.comment || null,
                     warehouse_id: fields.warehouse_id ?? null,
                 });
@@ -733,6 +770,7 @@ const IncomingSupplierDocumentsPage = () => {
                             ? item.total_price_with_vat : null,
                         gtd_code: item.gtd_code || null,
                         country_name: item.country_name || null,
+                        country_code: item.country_code || null,
                         comment: item.comment || null,
                         warehouse_id: item.warehouse_id ?? null,
                     })),
@@ -876,6 +914,8 @@ const IncomingSupplierDocumentsPage = () => {
             const payload = {
                 provider_id: values.provider_id,
                 warehouse_id: values.warehouse_id || null,
+                contract_id: values.contract_id ?? null,
+                vat_rate: values.vat_rate ?? null,
                 document_number: values.document_number || null,
                 document_date: values.document_date
                     ? values.document_date.format('YYYY-MM-DD') : null,
@@ -1040,7 +1080,7 @@ const IncomingSupplierDocumentsPage = () => {
     ];
 
     // ── detail modal: build item table columns ──────────────────────────────
-    const buildItemColumns = (isVatPayer, isDraft) => {
+    const buildItemColumns = (isVatPayer, isDraft, vatShare) => {
         const oneLine = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 };
         const unitPrice = (row) => (
             (row.total_price_with_vat != null && row.received_quantity)
@@ -1051,7 +1091,7 @@ const IncomingSupplierDocumentsPage = () => {
             const total = row.total_price_with_vat != null
                 ? Number(row.total_price_with_vat)
                 : Number(row.received_quantity || 0) * Number(row.price || 0);
-            return total > 0 ? total - total / (1 + VAT_RATE) : null;
+            return total > 0 ? total - total / (1 + vatShare) : null;
         };
         const baseColsView = [
             {
@@ -1121,7 +1161,9 @@ const IncomingSupplierDocumentsPage = () => {
                     row.gtd_code || row.country_name || row.country_code ? (
                         <div style={{ minWidth: 0 }}>
                             <Tooltip title={row.gtd_code}><div style={{ ...oneLine, fontSize: 12 }}>{row.gtd_code || '—'}</div></Tooltip>
-                            <div style={{ ...oneLine, fontSize: 11, color: '#8c8c8c' }}>{row.country_name || row.country_code || ''}</div>
+                            <div style={{ ...oneLine, fontSize: 11, color: '#8c8c8c' }}>
+                                {[row.country_name, row.country_code && `(${row.country_code})`].filter(Boolean).join(' ')}
+                            </div>
                         </div>
                     ) : <Text type="secondary">—</Text>
                 ),
@@ -1136,9 +1178,16 @@ const IncomingSupplierDocumentsPage = () => {
                     const cd = row.cross_docking_status;
                     return (
                         <div style={{ minWidth: 0 }}>
-                            <Tooltip title={customer || row.comment}>
-                                <div style={{ ...oneLine, fontSize: 12 }}>{customer || row.comment || '—'}</div>
-                            </Tooltip>
+                            {row.customer_order_id ? (
+                                <div style={{ ...oneLine, fontSize: 12 }}>
+                                    {row.customer_name && <span>{row.customer_name} </span>}
+                                    <OrderLinks orders={[{ id: row.customer_order_id, number: row.customer_order_number, matched_by: 'document' }]} />
+                                </div>
+                            ) : (
+                                <Tooltip title={customer || row.comment}>
+                                    <div style={{ ...oneLine, fontSize: 12 }}>{customer || row.comment || '—'}</div>
+                                </Tooltip>
+                            )}
                             <div style={{ ...oneLine, fontSize: 11 }}>
                                 {otherWarehouse && <Tag color="blue" style={{ margin: '0 4px 0 0', fontSize: 11 }}>{otherWarehouse}</Tag>}
                                 {cd === 'ready_for_customer' && <Tag color="green" style={{ margin: 0, fontSize: 11 }}>Готово клиенту</Tag>}
@@ -1240,8 +1289,25 @@ const IncomingSupplierDocumentsPage = () => {
                 render: (_, row) => mkInput('gtd_code', row.id, 'ГТД'),
             },
             {
-                title: 'Страна', key: 'country', width: 96,
-                render: (_, row) => mkInput('country_name', row.id, 'Страна'),
+                title: 'Страна / код', key: 'country', width: 150,
+                render: (_, row) => (
+                    <Space.Compact style={{ width: '100%' }}>
+                        <Input
+                            size="small"
+                            placeholder="Страна"
+                            value={editedItems[row.id]?.country_name ?? ''}
+                            onChange={(e) => setItemField(row.id, 'country_name', e.target.value)}
+                        />
+                        <Input
+                            size="small"
+                            placeholder="Код"
+                            maxLength={16}
+                            style={{ width: 56 }}
+                            value={editedItems[row.id]?.country_code ?? ''}
+                            onChange={(e) => setItemField(row.id, 'country_code', e.target.value)}
+                        />
+                    </Space.Compact>
+                ),
             },
             {
                 title: 'Примечание', key: 'comment', width: '12%',
@@ -1369,14 +1435,14 @@ const IncomingSupplierDocumentsPage = () => {
     ];
 
     // ── totals calculation ──────────────────────────────────────────────────
-    const calcTotals = (items, isVatPayer) => {
+    const calcTotals = (items, isVatPayer, vatShare) => {
         let qty = 0, sum = 0, vat = 0, total = 0;
         (items || []).forEach((item) => {
             const q = Number(item.received_quantity || 0);
             qty += q;
             const lineTotal = getLineTotalWithVat(item);
             if (lineTotal == null) return;
-            const lineBase = lineTotal / (1 + VAT_RATE);
+            const lineBase = lineTotal / (1 + vatShare);
             sum += lineTotal;
             if (isVatPayer) {
                 vat += lineTotal - lineBase;
@@ -1517,8 +1583,9 @@ const IncomingSupplierDocumentsPage = () => {
                         (item) => item.document_pending
                     );
                     const diadocDoc = diadocByReceiptId[detailReceipt.id];
-                    const { qty, sum, vat, total } = calcTotals(items, isVatPayer);
-                    const itemCols = buildItemColumns(isVatPayer, isDraft);
+                    const vatShare = receiptVatShare(detailReceipt);
+                    const { qty, sum, vat, total } = calcTotals(items, isVatPayer, vatShare);
+                    const itemCols = buildItemColumns(isVatPayer, isDraft, vatShare);
 
                     return (
                         <>
@@ -1535,7 +1602,11 @@ const IncomingSupplierDocumentsPage = () => {
                                     column={{ xs: 1, sm: 2, md: 3 }}
                                     style={{ marginBottom: 12 }}>
                                     <Descriptions.Item label="Поставщик">
-                                        <Text strong>{detailReceipt.provider_name || '—'}</Text>
+                                        <ProviderLink
+                                            providerId={detailReceipt.provider_id}
+                                            name={detailReceipt.provider_name}
+                                            onClosed={() => reloadDetail(detailReceipt.id)}
+                                        />
                                         {isVatPayer && <Tag color="blue" style={{ marginLeft: 8 }}>Плательщик НДС</Tag>}
                                     </Descriptions.Item>
                                     <Descriptions.Item label="Склад">
@@ -1549,9 +1620,26 @@ const IncomingSupplierDocumentsPage = () => {
                                             ? dayjs(detailReceipt.document_date).format('DD.MM.YYYY')
                                             : '—'}
                                     </Descriptions.Item>
-                                    <Descriptions.Item label="НДС">
-                                        {isVatPayer ? <Tag color="blue">22%</Tag> : <Tag>Без НДС</Tag>}
+                                    <Descriptions.Item label="Договор">
+                                        {detailReceipt.contract_number ? (
+                                            <Text>
+                                                № {detailReceipt.contract_number}
+                                                {detailReceipt.contract_date
+                                                    ? ` от ${dayjs(detailReceipt.contract_date).format('DD.MM.YYYY')}`
+                                                    : ''}
+                                            </Text>
+                                        ) : <Text type="warning">не указан</Text>}
                                     </Descriptions.Item>
+                                    <Descriptions.Item label="НДС">
+                                        {isVatPayer || (detailReceipt.vat_rate != null && Number(detailReceipt.vat_rate) > 0)
+                                            ? <Tag color="blue">{Math.round(vatShare * 1000) / 10}%</Tag>
+                                            : <Tag>Без НДС</Tag>}
+                                    </Descriptions.Item>
+                                    {detailReceipt.supplier_order_id && (
+                                        <Descriptions.Item label="Заказ поставщику">
+                                            <SupplierOrderLink orderId={detailReceipt.supplier_order_id} />
+                                        </Descriptions.Item>
+                                    )}
                                     {canUseDiadoc && (
                                         <Descriptions.Item label="Источник">
                                             {diadocDoc ? (
@@ -1601,12 +1689,47 @@ const IncomingSupplierDocumentsPage = () => {
                                                         value: warehouse.id,
                                                         label: warehouse.name,
                                                     }))}
+                                                    onChange={(value) => {
+                                                        // Склад документа — склад каждой позиции.
+                                                        setEditedItems((prev) => Object.fromEntries(
+                                                            Object.entries(prev).map(([id, fields]) => [
+                                                                id, { ...fields, warehouse_id: value },
+                                                            ])
+                                                        ));
+                                                        setNewItems((prev) => prev.map(
+                                                            (row) => ({ ...row, warehouse_id: value })
+                                                        ));
+                                                    }}
                                                 />
                                             </Form.Item>
                                         </Col>
                                         <Col span={6}>
                                             <Form.Item name="document_number" label="Номер УПД">
                                                 <Input placeholder="Номер документа" />
+                                            </Form.Item>
+                                        </Col>
+                                        <Col span={6}>
+                                            <Form.Item
+                                                name="contract_id"
+                                                label="Договор"
+                                                tooltip="Обязателен для документов в Диадок. Договоры поставщика ведутся в его карточке."
+                                            >
+                                                <Select
+                                                    allowClear
+                                                    placeholder="Выберите договор"
+                                                    options={contractOptions(receiptContracts)}
+                                                    onChange={(value) => {
+                                                        const picked = receiptContracts.find((c) => c.id === value);
+                                                        if (picked?.vat_rate != null) {
+                                                            headerForm.setFieldValue('vat_rate', Number(picked.vat_rate));
+                                                        }
+                                                    }}
+                                                />
+                                            </Form.Item>
+                                        </Col>
+                                        <Col span={6}>
+                                            <Form.Item name="vat_rate" label="НДС документа">
+                                                <Select allowClear placeholder="По умолчанию" options={VAT_OPTIONS} />
                                             </Form.Item>
                                         </Col>
                                         <Col span={6}>
@@ -1932,6 +2055,17 @@ const IncomingSupplierDocumentsPage = () => {
                                                 || warehouses[0]?.id
                                                 || null
                                         );
+                                        createForm.setFieldsValue({ contract_id: undefined, vat_rate: undefined });
+                                        loadContracts(value, (list) => {
+                                            setCreateContracts(list);
+                                            const main = list.find((c) => c.is_main && c.is_active);
+                                            if (main) {
+                                                createForm.setFieldsValue({
+                                                    contract_id: main.id,
+                                                    vat_rate: main.vat_rate != null ? Number(main.vat_rate) : undefined,
+                                                });
+                                            }
+                                        });
                                     }}
                                     filterOption={(input, opt) =>
                                         opt.label.toLowerCase().includes(input.toLowerCase())}
@@ -1951,6 +2085,9 @@ const IncomingSupplierDocumentsPage = () => {
                                         value: warehouse.id,
                                         label: warehouse.name,
                                     }))}
+                                    onChange={(value) => setCreateItems(
+                                        (prev) => prev.map((row) => ({ ...row, warehouse_id: value }))
+                                    )}
                                     filterOption={(input, opt) =>
                                         opt.label.toLowerCase().includes(input.toLowerCase())}
                                 />
@@ -1959,6 +2096,26 @@ const IncomingSupplierDocumentsPage = () => {
                         <Col span={8}>
                             <Form.Item name="document_number" label="Номер УПД">
                                 <Input placeholder="Номер документа" />
+                            </Form.Item>
+                        </Col>
+                        <Col span={8}>
+                            <Form.Item name="contract_id" label="Договор">
+                                <Select
+                                    allowClear
+                                    placeholder="Выберите договор"
+                                    options={contractOptions(createContracts)}
+                                    onChange={(value) => {
+                                        const picked = createContracts.find((c) => c.id === value);
+                                        if (picked?.vat_rate != null) {
+                                            createForm.setFieldValue('vat_rate', Number(picked.vat_rate));
+                                        }
+                                    }}
+                                />
+                            </Form.Item>
+                        </Col>
+                        <Col span={8}>
+                            <Form.Item name="vat_rate" label="НДС документа">
+                                <Select allowClear placeholder="По умолчанию" options={VAT_OPTIONS} />
                             </Form.Item>
                         </Col>
                         <Col span={8}>

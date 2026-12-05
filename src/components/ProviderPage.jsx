@@ -92,6 +92,7 @@ import useAuth from '../context/useAuth';
 import ProviderPricelistAnalyticsSection from "./ProviderPricelistAnalyticsSection";
 import ProviderPricelistExplorer from "./ProviderPricelistExplorer";
 import DiadocBindingCard from './DiadocBindingCard';
+import ClientContractsSection from './ClientContractsSection';
 
 const { Title, Text } = Typography;
 const providerPriceTypeOptions = [
@@ -202,6 +203,7 @@ const ProviderPage = () => {
     const { providerId: providerIdParam } = useParams();
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
+    const embedded = searchParams.get('embedded') === '1';
     const [providerFormTab, setProviderFormTab] = useState("main");
     const pageTab = ["main", "prices", "responses", "rules"].includes(
         searchParams.get("tab")
@@ -293,6 +295,16 @@ const ProviderPage = () => {
     const [excludeUploading, setExcludeUploading] = useState(false);
 
     const [providerForm] = Form.useForm();
+    // Основной договор из списка договоров дублируем в поля формы, иначе
+    // сохранение карточки затрёт его старыми значениями.
+    const syncMainContractToForm = useCallback((contract) => {
+        providerForm.setFieldsValue({
+            one_c_contract_name: contract.name || null,
+            one_c_contract_number: contract.number,
+            one_c_contract_date: contract.contract_date || null,
+            one_c_contract_guid: contract.one_c_guid || null,
+        });
+    }, [providerForm]);
     const [configForm] = Form.useForm();
     const [responseConfigForm] = Form.useForm();
     const [abbrForm] = Form.useForm();
@@ -2874,9 +2886,11 @@ const ProviderPage = () => {
     return (
         <div className="page-shell">
             <div className="page-header-actions">
-                <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/providers')}>
-                    Назад к списку
-                </Button>
+                {!embedded && (
+                    <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/providers')}>
+                        Назад к списку
+                    </Button>
+                )}
 
                 {!isNew && (
                     <Popconfirm
@@ -3205,6 +3219,17 @@ const ProviderPage = () => {
                         <Input placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" maxLength={36} />
                     </Form.Item>
                     </>}
+
+                    {providerId ? (
+                        <>
+                            <Divider orientation="left">Договоры с поставщиком</Divider>
+                            <ClientContractsSection
+                                clientId={providerId}
+                                role="supplier"
+                                onMainLoaded={syncMainContractToForm}
+                            />
+                        </>
+                    ) : null}
 
                     <Divider orientation="left">
                         Юридические и банковские реквизиты

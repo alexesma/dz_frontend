@@ -225,6 +225,7 @@ import {
     retryCustomerOrderErrorsForConfig,
 } from '../api/customerOrders';
 import DiadocBindingCard from './DiadocBindingCard';
+import ClientContractsSection from './ClientContractsSection';
 import useAuth from '../context/useAuth';
 
 // Form.Item подсовывает дочернему элементу value и onChange — через них
@@ -359,6 +360,14 @@ const CustomerPage = () => {
     const autopartSearchTimerRef = useRef(null);
 
     const [customerForm] = Form.useForm();
+    const syncMainContractToForm = useCallback((contract) => {
+        customerForm.setFieldsValue({
+            one_c_contract_name: contract.name || null,
+            one_c_contract_number: contract.number,
+            one_c_contract_date: contract.contract_date || null,
+            one_c_contract_guid: contract.one_c_guid || null,
+        });
+    }, [customerForm]);
     const [configForm] = Form.useForm();
     const [copyConfigForm] = Form.useForm();
     const [sourceForm] = Form.useForm();
@@ -2487,6 +2496,17 @@ const CustomerPage = () => {
                         >
                             <Input placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" maxLength={36} />
                         </Form.Item>
+
+                        {customerId ? (
+                            <div style={{ marginBottom: 16 }}>
+                                <Typography.Text strong>Договоры с покупателем</Typography.Text>
+                                <ClientContractsSection
+                                    clientId={customerId}
+                                    role="customer"
+                                    onMainLoaded={syncMainContractToForm}
+                                />
+                            </div>
+                        ) : null}
 
                         <Form.Item
                             name="payment_terms_days"
