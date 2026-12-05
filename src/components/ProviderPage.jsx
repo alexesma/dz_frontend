@@ -766,27 +766,24 @@ const ProviderPage = () => {
         })();
     }, []);
 
+    // Справочник брендов тяжёлый (весь список с синонимами) и нужен только на
+    // вкладках с наценками и правилами, поэтому грузим его при первом заходе туда.
+    const markupBrandsRequestedRef = useRef(false);
     useEffect(() => {
-        let mounted = true;
+        if (isNew || pageTab === "main" || markupBrandsRequestedRef.current) return;
+        markupBrandsRequestedRef.current = true;
         (async () => {
             setMarkupBrandLoading(true);
             try {
                 const { data } = await getCanonicalBrands();
-                if (!mounted) return;
                 setMarkupBrandOptions(mapMarkupBrandOptions(data || []));
             } catch {
-                if (!mounted) return;
                 setMarkupBrandOptions([]);
             } finally {
-                if (mounted) {
-                    setMarkupBrandLoading(false);
-                }
+                setMarkupBrandLoading(false);
             }
         })();
-        return () => {
-            mounted = false;
-        };
-    }, []);
+    }, [isNew, pageTab]);
 
 
     const handleProviderSubmit = async (values) => {
