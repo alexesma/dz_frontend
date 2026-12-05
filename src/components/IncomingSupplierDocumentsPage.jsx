@@ -361,7 +361,9 @@ const IncomingSupplierDocumentsPage = () => {
         providerId: null,
         dateRange: getDefaultDateRange(),
         status: 'all',
+        search: '',
     });
+    const [searchText, setSearchText] = useState('');
 
     // Detail modal
     const [detailVisible, setDetailVisible] = useState(false);
@@ -462,7 +464,10 @@ const IncomingSupplierDocumentsPage = () => {
         try {
             const params = {};
             if (filters.providerId) params.provider_id = filters.providerId;
-            if (filters.dateRange?.length === 2) {
+            if (filters.search) {
+                // search by number covers all periods
+                params.search = filters.search;
+            } else if (filters.dateRange?.length === 2) {
                 params.date_from = filters.dateRange[0].format('YYYY-MM-DD');
                 params.date_to = filters.dateRange[1].format('YYYY-MM-DD');
             }
@@ -1406,7 +1411,7 @@ const IncomingSupplierDocumentsPage = () => {
                 </Row>
 
                 <Row gutter={12} style={{ marginBottom: 16 }}>
-                    <Col xs={24} md={8}>
+                    <Col xs={24} md={6}>
                         <Select showSearch allowClear placeholder="Поставщик"
                             style={{ width: '100%' }}
                             value={filters.providerId}
@@ -1414,15 +1419,28 @@ const IncomingSupplierDocumentsPage = () => {
                             options={providers.map((pr) => ({ value: pr.id, label: pr.name }))}
                         />
                     </Col>
-                    <Col xs={24} md={8}>
+                    <Col xs={24} md={6}>
+                        <Input.Search
+                            allowClear
+                            placeholder="Номер документа / поступления"
+                            value={searchText}
+                            onChange={(e) => {
+                                setSearchText(e.target.value);
+                                if (!e.target.value) setFilters((p) => ({ ...p, search: '' }));
+                            }}
+                            onSearch={(v) => setFilters((p) => ({ ...p, search: (v || '').trim() }))}
+                        />
+                    </Col>
+                    <Col xs={24} md={6}>
                         <RangePicker style={{ width: '100%' }} value={filters.dateRange}
+                            disabled={!!filters.search}
                             format="DD.MM.YY"
                             onChange={(v) => setFilters((p) => ({
                                 ...p, dateRange: v || getDefaultDateRange(),
                             }))}
                         />
                     </Col>
-                    <Col xs={24} md={4}>
+                    <Col xs={24} md={3}>
                         <Select style={{ width: '100%' }} value={filters.status}
                             onChange={(v) => setFilters((p) => ({ ...p, status: v }))}
                             options={[
@@ -1432,7 +1450,7 @@ const IncomingSupplierDocumentsPage = () => {
                             ]}
                         />
                     </Col>
-                    <Col xs={24} md={4}>
+                    <Col xs={24} md={3}>
                         <Button type="primary" block onClick={fetchDocuments} loading={loading}>
                             Обновить
                         </Button>
