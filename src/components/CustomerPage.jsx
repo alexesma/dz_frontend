@@ -2498,7 +2498,7 @@ const CustomerPage = () => {
                         </Form.Item>
 
                         {customerId ? (
-                            <div style={{ marginBottom: 16 }}>
+                            <div style={{ marginBottom: 16, gridColumn: '1 / -1' }}>
                                 <Typography.Text strong>Договоры с покупателем</Typography.Text>
                                 <ClientContractsSection
                                     clientId={customerId}
