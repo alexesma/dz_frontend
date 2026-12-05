@@ -44,6 +44,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
     addAutopartCross,
     addAutopartInvalidCross,
+    checkSiteOffersPresence,
     deleteAutopartCross,
     getAutopartCrosses,
     getAutopartInvalidCrosses,
@@ -67,6 +68,7 @@ import {
 } from '../api/orderTracking';
 import TrackingOrderHistoryTable from './TrackingOrderHistoryTable';
 import TurnoverTooltip from './TurnoverTooltip';
+import AutopartCreateFromSite from './AutopartCreateFromSite';
 import { PartPhotoBadge } from './PartPhotos';
 import { resolveDragonzapPhotoUrl } from '../api';
 
@@ -1570,6 +1572,90 @@ const AutopartOffers = () => {
     useEffect(() => {
         setRemoteOffersPage(1);
     }, [siteOfferFilters, remoteOffers.length]);
+
+    // Какие позиции из ответа сайта уже есть в номенклатуре: у остальных
+    // рядом с артикулом показываем зелёный «+» для создания карточки.
+    const [sitePresence, setSitePresence] = useState({});
+    const [createFromSiteRow, setCreateFromSiteRow] = useState(null);
+
+    useEffect(() => {
+        const pending = [];
+        const seen = new Set();
+        for (const group of groupedRemoteSiteOffers) {
+            const brand = getSiteOfferBrandName(group);
+            const oem = getSiteOfferOemNumber(group);
+            const key = normalizeCrossKey(brand, oem);
+            if (!normalizeOemKey(oem) || seen.has(key) || sitePresence[key]) continue;
+            seen.add(key);
+            pending.push({ key, brand, oem });
+        }
+        if (!pending.length) return undefined;
+        let cancelled = false;
+        (async () => {
+            try {
+                const batch = pending.slice(0, 500);
+                const { data } = await checkSiteOffersPresence(
+                    batch.map(({ brand, oem }) => ({ brand, oem }))
+                );
+                if (cancelled) return;
+                setSitePresence((prev) => {
+                    const next = { ...prev };
+                    (data?.results || []).forEach((item, index) => {
+                        next[batch[index].key] = {
+                            autopart_id: item.autopart_id ?? null,
+                            brand_id: item.brand_id ?? null,
+                        };
+                    });
+                    return next;
+                });
+            } catch {
+                // без отметок «+» страница остаётся рабочей
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [groupedRemoteSiteOffers]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const createFromSiteCandidates = useMemo(() => {
+        const row = createFromSiteRow;
+        if (!row) return [];
+        const rowKey = normalizeCrossKey(getSiteOfferBrandName(row), getSiteOfferOemNumber(row));
+        const rowOem = normalizeOemKey(getSiteOfferOemNumber(row));
+        const items = new Map();
+        for (const group of groupedRemoteSiteOffers) {
+            const brand = getSiteOfferBrandName(group);
+            const oem = normalizeOemKey(getSiteOfferOemNumber(group));
+            const key = normalizeCrossKey(brand, oem);
+            if (!oem || oem === rowOem || key === rowKey || items.has(key)) continue;
+            const types = group.site_request_types || [];
+            items.set(key, {
+                key,
+                brand_name: brand,
+                oem_number: oem,
+                name: group.detail_name || group.name || '',
+                brand_id: sitePresence[key]?.brand_id ?? null,
+                preselected: types.includes('base_cross') || types.includes('cross_exact'),
+                origin: types.length ? 'из поиска' : 'с сайта',
+            });
+        }
+        // Искомая позиция тоже становится кроссом новой, если это не она сама.
+        const baseOem = normalizeOemKey(currentOem);
+        const baseBrand = String(selectedBrand || nomenclatureInfo?.brand || '').trim();
+        const baseKey = normalizeCrossKey(baseBrand, baseOem);
+        if (baseOem && baseOem !== rowOem && baseBrand && !items.has(baseKey)) {
+            items.set(baseKey, {
+                key: baseKey,
+                brand_name: baseBrand.toUpperCase(),
+                oem_number: baseOem,
+                name: '',
+                brand_id: sitePresence[baseKey]?.brand_id ?? null,
+                preselected: false,
+                origin: 'искомая позиция',
+            });
+        }
+        return Array.from(items.values());
+    }, [createFromSiteRow, groupedRemoteSiteOffers, sitePresence, currentOem, selectedBrand, nomenclatureInfo]);
 
     const hasHiddenCrossSiteOffers = useMemo(
         () =>
@@ -4495,6 +4581,33 @@ const AutopartOffers = () => {
                             name={record.detail_name || record.name}
                             sitePhotoUrl={siteThumb(record)}
                         />
+                        {(() => {
+                            const presence = sitePresence[
+                                normalizeCrossKey(
+                                    getSiteOfferBrandName(record),
+                                    getSiteOfferOemNumber(record)
+                                )
+                            ];
+                            if (!presence || presence.autopart_id) return null;
+                            return (
+                                <Tooltip title="Нет в номенклатуре — добавить позицию">
+                                    <Button
+                                        type="text"
+                                        size="small"
+                                        aria-label="Добавить позицию в номенклатуру"
+                                        icon={<PlusOutlined />}
+                                        style={{ color: '#16a34a', padding: '0 4px', height: 20 }}
+                                        onClick={(event) => {
+                                            event.stopPropagation();
+                                            setCreateFromSiteRow({
+                                                ...record,
+                                                presence_brand_id: presence.brand_id,
+                                            });
+                                        }}
+                                    />
+                                </Tooltip>
+                            );
+                        })()}
                     </div>
                     <div
                         style={{
@@ -5952,6 +6065,26 @@ const AutopartOffers = () => {
                     </div>
                 ) : null}
 
+                <AutopartCreateFromSite
+                    open={Boolean(createFromSiteRow)}
+                    row={createFromSiteRow}
+                    candidates={createFromSiteCandidates}
+                    onClose={() => setCreateFromSiteRow(null)}
+                    onCreated={(created) => {
+                        const row = createFromSiteRow;
+                        if (row) {
+                            const key = normalizeCrossKey(
+                                getSiteOfferBrandName(row),
+                                getSiteOfferOemNumber(row)
+                            );
+                            setSitePresence((prev) => ({
+                                ...prev,
+                                [key]: { autopart_id: created.id, brand_id: created.brand_id ?? row.presence_brand_id },
+                            }));
+                        }
+                        setCreateFromSiteRow(null);
+                    }}
+                />
                 <Spin spinning={remoteLoading}>
                     {remoteMeta.total > 0 ? (
                         <div style={{ marginBottom: 8, color: '#6b7280' }}>

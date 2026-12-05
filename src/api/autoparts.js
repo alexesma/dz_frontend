@@ -148,3 +148,7 @@ export const checkAutopartDelete = (id) =>
 
 export const deleteAutopart = (id) =>
     api.delete(`/autoparts/${id}/`);
+
+// Есть ли у нас карточки для пар «бренд + артикул» из предложений сайта.
+export const checkSiteOffersPresence = (items) =>
+    api.post('/autoparts/site-offers/presence', { items });
