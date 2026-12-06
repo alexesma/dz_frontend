@@ -1008,7 +1008,7 @@ const CustomerOrderDetailPage = () => {
                             <Text type="danger"> −{record.reject_qty}</Text>
                         )}
                     </div>
-                    {record.external_state && (
+                    {record.external_state && order?.processing_owner === 'PARTS_SOFT_SITE' && (
                         <Tooltip
                             title={
                                 `Parts-Soft${record.external_state.status_name ? ` (${record.external_state.status_name})` : ''}: заказано у поставщика ${record.external_state.qnt_ordered ?? 0}, `
