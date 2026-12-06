@@ -1669,6 +1669,14 @@ const IncomingSupplierDocumentsPage = () => {
                                                     >
                                                         Документ #{diadocDoc.id}
                                                     </Button>
+                                                    {diadocDoc.import_error_details && (
+                                                        <Text
+                                                            type={diadocDoc.status === 'error' ? 'danger' : 'secondary'}
+                                                            style={{ fontSize: 12, flexBasis: '100%' }}
+                                                        >
+                                                            {diadocDoc.import_error_details}
+                                                        </Text>
+                                                    )}
                                                 </Space>
                                             ) : (
                                                 <Text type="secondary">Почта / вручную</Text>

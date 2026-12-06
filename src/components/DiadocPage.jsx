@@ -994,8 +994,8 @@ const DiadocPage = () => {
                             Сумма: {Number(row.total_amount).toLocaleString('ru-RU')} ₽
                         </Text>
                     )}
-                    {row.import_error_details && ['amount_mismatch', 'duplicate', 'skipped'].includes(row.status) && (
-                        <Text type="secondary" style={{ fontSize: 12 }}>{row.import_error_details}</Text>
+                    {row.import_error_details && ['amount_mismatch', 'duplicate', 'skipped', 'error'].includes(row.status) && (
+                        <Text type={row.status === 'error' ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>{row.import_error_details}</Text>
                     )}
                 </Space>
             ),
