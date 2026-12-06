@@ -19,6 +19,7 @@ const PartsSoftPricesPage = () => {
     const [providers, setProviders] = useState([]);
     const [loading, setLoading] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
+    const [autofilling, setAutofilling] = useState(false);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -68,6 +69,23 @@ const PartsSoftPricesPage = () => {
         }
     };
 
+    const autofill = async () => {
+        setAutofilling(true);
+        try {
+            const { data } = await api.post('/integrations/partssoft/prices/autofill');
+            const assigned = data?.counts?.assigned ?? 0;
+            const unresolved = data?.counts?.unresolved ?? 0;
+            message.success(
+                `Сопоставлено прайсов: ${assigned}, без пары: ${unresolved}; строк заказов обновлено: ${data?.items_updated ?? 0}`,
+            );
+            await load();
+        } catch (err) {
+            message.error(describeApiError(err, 'Не удалось сопоставить прайсы'));
+        } finally {
+            setAutofilling(false);
+        }
+    };
+
     const columns = [
         { title: 'Прайс Parts-Soft', dataIndex: 'price_id', width: 140, render: (v) => `№ ${v}` },
         { title: 'Название', dataIndex: 'price_name', render: (v) => v || <Text type="secondary">—</Text> },
@@ -95,13 +113,18 @@ const PartsSoftPricesPage = () => {
         <Card>
             <Space style={{ width: '100%', justifyContent: 'space-between', marginBottom: 12 }}>
                 <Title level={4} style={{ margin: 0 }}>Прайсы Parts-Soft и поставщики</Title>
-                <Button icon={<SyncOutlined />} loading={refreshing} onClick={refresh}>
-                    Обновить заказы из Parts-Soft
-                </Button>
+                <Space>
+                    <Button loading={autofilling} onClick={autofill}>
+                        Подобрать поставщиков автоматически
+                    </Button>
+                    <Button icon={<SyncOutlined />} loading={refreshing} onClick={refresh}>
+                        Обновить заказы из Parts-Soft
+                    </Button>
+                </Space>
             </Space>
             <Text type="secondary">
-                Новые прайсы появляются здесь сами, когда встречаются в заказах. Выберите поставщика, и он
-                проставится в строках заказов клиентов.
+                Прайсы подбираются автоматически по поставщику Parts-Soft; то, что не нашлось, выберите вручную,
+                и поставщик проставится в строках заказов клиентов.
             </Text>
             <Table
                 style={{ marginTop: 12 }}
