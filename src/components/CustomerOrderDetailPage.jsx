@@ -1008,6 +1008,25 @@ const CustomerOrderDetailPage = () => {
                             <Text type="danger"> −{record.reject_qty}</Text>
                         )}
                     </div>
+                    {record.external_state && (
+                        <Tooltip
+                            title={
+                                `Parts-Soft: заказано у поставщика ${record.external_state.qnt_ordered ?? 0}, `
+                                + `подтверждено ${record.external_state.qnt_confirmed ?? 0}, `
+                                + `принято ${record.external_state.qnt_accept ?? 0}, `
+                                + `пришло ${record.external_state.qnt_income ?? 0}`
+                                + (record.external_state.supplier_status_name
+                                    ? `. Статус поставщика: ${record.external_state.supplier_status_name}`
+                                    : '')
+                            }
+                        >
+                            <Text type="secondary" style={{ fontSize: 11 }}>
+                                PS: {record.external_state.qnt_ordered ?? 0}/
+                                {record.external_state.qnt_confirmed ?? 0}/
+                                {record.external_state.qnt_income ?? 0}
+                            </Text>
+                        </Tooltip>
+                    )}
                     {splitRowTotals.get(record.row_index)?.count > 1 && (
                         <div>
                             <Text type="secondary" style={{ fontSize: 11 }}>

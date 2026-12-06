@@ -61,6 +61,7 @@ import PriceControlPage from './components/PriceControlPage';
 import CustomerPricelistStudioPage from './components/CustomerPricelistStudioPage';
 import BrandManagementPage from './components/BrandManagementPage';
 import CountriesPage from './components/CountriesPage';
+import PartsSoftPricesPage from './components/PartsSoftPricesPage';
 import HonestSignCategoriesPage from './components/HonestSignCategoriesPage';
 import OrderStatusMappingsPage from './components/OrderStatusMappingsPage';
 import LoginPage from './components/LoginPage';
@@ -285,6 +286,7 @@ const AppRoutes = () => (
         <Route path="/admin/customer-pricelists" element={<RequireAdmin><CustomerPricelistStudioPage /></RequireAdmin>} />
         <Route path="/admin/brands" element={<RequireAdmin><BrandManagementPage /></RequireAdmin>} />
         <Route path="/admin/countries" element={<RequireAdmin><CountriesPage /></RequireAdmin>} />
+        <Route path="/admin/partssoft-prices" element={<RequireAdmin><PartsSoftPricesPage /></RequireAdmin>} />
         <Route path="/admin/honest-sign-categories" element={<RequireAdmin><HonestSignCategoriesPage /></RequireAdmin>} />
         <Route path="/admin/order-status-mappings" element={<RequireAdmin><OrderStatusMappingsPage /></RequireAdmin>} />
         <Route path="/admin/order-windows" element={<RequireAdmin><OrderWindowsPage /></RequireAdmin>} />

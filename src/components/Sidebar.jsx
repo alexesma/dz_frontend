@@ -105,6 +105,7 @@ const NAVIGATION_SEARCH_ITEMS = [
     { path: '/admin/printers', title: 'Принтеры', section: 'Админ', keywords: 'печать windows relay сотрудники', roles: ['admin'] },
     { path: '/admin/price-control', title: 'Контроль цен', section: 'Админ', keywords: 'прайс отклонения скачки проверка', roles: ['admin'] },
     { path: '/admin/customer-pricelists', title: 'Прайсы клиентов', section: 'Админ', keywords: 'рассылка фильтры наценка публикация', roles: ['admin'] },
+    { path: '/admin/partssoft-prices', title: 'Прайсы Parts-Soft', section: 'Админ', keywords: 'партс софт прайс поставщик соответствие', roles: ['admin'] },
     { path: '/admin/countries', title: 'Страны', section: 'Админ', keywords: 'справочник оксм код страны происхождения', roles: ['admin'] },
     { path: '/admin/brands', title: 'Бренды', section: 'Админ', keywords: 'марки производители синонимы', roles: ['admin'] },
     { path: '/admin/honest-sign-categories', title: 'Категории Честного знака', section: 'Админ', keywords: 'честный знак категории товарные группы маркировка чз autofluids tires', roles: ['admin'] },
@@ -208,6 +209,7 @@ const Sidebar = () => {
         if (path.startsWith('/admin/price-control')) return 'admin-price-control';
         if (path.startsWith('/admin/customer-pricelists')) return 'admin-customer-pricelists';
         if (path.startsWith('/admin/brands')) return 'admin-brands';
+        if (path.startsWith('/admin/partssoft-prices')) return 'admin-partssoft-prices';
         if (path.startsWith('/admin/countries')) return 'admin-countries';
         if (path.startsWith('/admin/honest-sign-categories')) return 'admin-honest-sign-categories';
         if (path.startsWith('/admin/order-status-mappings')) return 'admin-order-status-mappings';
@@ -490,6 +492,9 @@ const Sidebar = () => {
                     </Menu.Item>
                     <Menu.Item key="admin-brands" icon={<TagsOutlined />}>
                         <Link to="/admin/brands">Бренды</Link>
+                    </Menu.Item>
+                    <Menu.Item key="admin-partssoft-prices" icon={<TagsOutlined />}>
+                        <Link to="/admin/partssoft-prices">Прайсы Parts-Soft</Link>
                     </Menu.Item>
                     <Menu.Item key="admin-countries" icon={<TagsOutlined />}>
                         <Link to="/admin/countries">Страны</Link>
