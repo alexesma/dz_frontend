@@ -55,6 +55,8 @@ import {
     deleteSupplierReceipt,
     deleteSupplierReceiptItem,
     getSupplierReceipt,
+    getPartsSoftReceiptCandidates,
+    linkReceiptItemCustomerItem,
     getSupplierReceipts,
     postSupplierReceipt,
     relinkSupplierReceipt,
@@ -399,6 +401,7 @@ const IncomingSupplierDocumentsPage = () => {
     // Label modal
     const [labelVisible, setLabelVisible] = useState(false);
     const [crossDockingLabelsVisible, setCrossDockingLabelsVisible] = useState(false);
+    const [psCandidates, setPsCandidates] = useState({});
     const [documentPendingVisible, setDocumentPendingVisible] = useState(false);
     const [documentPendingNumber, setDocumentPendingNumber] = useState('');
     const [documentPendingDate, setDocumentPendingDate] = useState(dayjs());
@@ -514,6 +517,38 @@ const IncomingSupplierDocumentsPage = () => {
         setSearchParams({}, { replace: true });
         handleOpenDetail(Number(openId));
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Позиции клиентов из Parts-Soft, к которым можно привязать строки черновика.
+    const detailReceiptId = detailReceipt?.id;
+    const detailReceiptPosted = !!detailReceipt?.posted_at;
+    const detailItemsSignature = (detailReceipt?.items || [])
+        .map((item) => `${item.id}:${item.customer_order_item_id || ''}`).join(',');
+    useEffect(() => {
+        if (!detailReceiptId || detailReceiptPosted) {
+            setPsCandidates({});
+            return undefined;
+        }
+        let cancelled = false;
+        getPartsSoftReceiptCandidates(detailReceiptId)
+            .then(({ data }) => {
+                if (cancelled) return;
+                const map = {};
+                (data?.items || []).forEach((row) => { map[row.receipt_item_id] = row.candidates; });
+                setPsCandidates(map);
+            })
+            .catch(() => { if (!cancelled) setPsCandidates({}); });
+        return () => { cancelled = true; };
+    }, [detailReceiptId, detailReceiptPosted, detailItemsSignature]);
+
+    const handleLinkCustomerItem = async (itemId, customerItemId) => {
+        try {
+            const { data } = await linkReceiptItemCustomerItem(detailReceipt.id, itemId, customerItemId);
+            setDetailReceipt(data);
+            message.success(customerItemId ? 'Строка привязана к заказу клиента' : 'Привязка снята');
+        } catch (err) {
+            message.error(describeApiError(err, 'Не удалось привязать строку'));
+        }
+    };
 
     // ── open detail ─────────────────────────────────────────────────────────
     const handleOpenDetail = useCallback(async (receiptId) => {
@@ -1203,6 +1238,29 @@ const IncomingSupplierDocumentsPage = () => {
                                 <Tooltip title={customer || row.comment}>
                                     <div style={{ ...oneLine, fontSize: 12 }}>{customer || row.comment || '—'}</div>
                                 </Tooltip>
+                            )}
+                            {isDraft && !row.customer_order_id && psCandidates[row.id]?.length > 0 && (
+                                <Select
+                                    size="small"
+                                    allowClear
+                                    placeholder="Заказ клиента (Parts-Soft)"
+                                    style={{ width: '100%', marginTop: 2 }}
+                                    options={psCandidates[row.id].map((c) => ({
+                                        value: c.customer_order_item_id,
+                                        label: `№${c.external_order_id} · ${c.customer_name || '—'} · ост. ${c.remaining}${c.fits ? '' : ' (меньше)'}`,
+                                    }))}
+                                    onChange={(val) => handleLinkCustomerItem(row.id, val)}
+                                />
+                            )}
+                            {isDraft && row.customer_order_item_id && (
+                                <Button
+                                    type="link"
+                                    size="small"
+                                    style={{ padding: 0, height: 'auto', fontSize: 11 }}
+                                    onClick={() => handleLinkCustomerItem(row.id, null)}
+                                >
+                                    снять привязку
+                                </Button>
                             )}
                             <div style={{ ...oneLine, fontSize: 11 }}>
                                 {otherWarehouse && <Tag color="blue" style={{ margin: '0 4px 0 0', fontSize: 11 }}>{otherWarehouse}</Tag>}

@@ -1011,7 +1011,7 @@ const CustomerOrderDetailPage = () => {
                     {record.external_state && (
                         <Tooltip
                             title={
-                                `Parts-Soft: заказано у поставщика ${record.external_state.qnt_ordered ?? 0}, `
+                                `Parts-Soft${record.external_state.status_name ? ` (${record.external_state.status_name})` : ''}: заказано у поставщика ${record.external_state.qnt_ordered ?? 0}, `
                                 + `подтверждено ${record.external_state.qnt_confirmed ?? 0}, `
                                 + `принято ${record.external_state.qnt_accept ?? 0}, `
                                 + `пришло ${record.external_state.qnt_income ?? 0}`
@@ -1021,7 +1021,7 @@ const CustomerOrderDetailPage = () => {
                             }
                         >
                             <Text type="secondary" style={{ fontSize: 11 }}>
-                                PS: {record.external_state.qnt_ordered ?? 0}/
+                                PS{record.external_state.status_name ? ` ${record.external_state.status_name}` : ''}: {record.external_state.qnt_ordered ?? 0}/
                                 {record.external_state.qnt_confirmed ?? 0}/
                                 {record.external_state.qnt_income ?? 0}
                             </Text>

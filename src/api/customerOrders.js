@@ -152,6 +152,14 @@ export const deleteSupplierOrderItem = (orderId, itemId) =>
 export const getSupplierOrders = (params) =>
     api.get('/customer-orders/supplier/list', { params });
 
+export const getPartsSoftReceiptCandidates = (receiptId) =>
+    api.get(`/customer-orders/supplier-receipts/${receiptId}/partssoft-candidates`);
+
+export const linkReceiptItemCustomerItem = (receiptId, itemId, customerOrderItemId) =>
+    api.post(`/customer-orders/supplier-receipts/${receiptId}/items/${itemId}/customer-item`, {
+        customer_order_item_id: customerOrderItemId ?? null,
+    });
+
 export const getSupplierReceiptCandidates = (params) =>
     api.get('/customer-orders/supplier-receipts/candidates', { params });
 
