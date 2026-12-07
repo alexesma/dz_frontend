@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Input, InputNumber, Popconfirm, Space, Table, Tag, Typography, message } from 'antd';
+import { Alert, Button, Card, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message } from 'antd';
 import { CameraOutlined, DeleteOutlined, PlusOutlined, PrinterOutlined } from '@ant-design/icons';
 import JsBarcode from 'jsbarcode';
 
@@ -10,6 +10,7 @@ import {
     openAssemblyBox,
     scanIntoAssemblyBox,
     sealAssemblyBox,
+    transferAssemblyBoxItem,
     updateAssemblyBox,
 } from '../api/customerOrders';
 import { buildLabelPrintDocument, escapeHtml } from '../utils/labelPrint';
@@ -26,6 +27,7 @@ const ShipmentBoxes = ({ shipment }) => {
     const { printHtml } = usePrintDelivery();
     const [boxes, setBoxes] = useState([]);
     const [drafts, setDrafts] = useState({});
+    const [transfer, setTransfer] = useState(null);
     const [busy, setBusy] = useState(false);
     const [scanBoxId, setScanBoxId] = useState(null);
     const [cameraOpen, setCameraOpen] = useState(false);
@@ -149,6 +151,14 @@ const ShipmentBoxes = ({ shipment }) => {
         return [...ids].some((id) => Number(saved[id] || 0) !== Number(draft[id] || 0));
     };
 
+    const transferItem = () => action(async () => {
+        await transferAssemblyBoxItem(shipment.id, transfer.source, {
+            destination_box_id: transfer.destination, shipment_item_id: transfer.item,
+            quantity: transfer.quantity,
+        });
+        setTransfer(null);
+    }, 'Товар перенесён');
+
     const totalQty = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
     const placedQty = items.reduce((sum, item) => sum + Math.min(item.quantity, committed[item.id] || 0), 0);
 
@@ -175,6 +185,21 @@ const ShipmentBoxes = ({ shipment }) => {
                     onClick={() => setScanBoxId(box.id)}>{box.number}</Button>)}
             </Space>}
         </Space>}
+        <Modal open={Boolean(transfer)} title="Перенести товар в другую коробку"
+            okText="Перенести" cancelText="Отмена" confirmLoading={busy}
+            okButtonProps={{ disabled: !transfer?.destination || !transfer?.quantity }}
+            onCancel={() => setTransfer(null)} onOk={transferItem}>
+            {transfer && <Space wrap>
+                <Select aria-label="Коробка назначения" placeholder="Куда перенести" style={{ width: 180 }}
+                    value={transfer.destination}
+                    options={openBoxes.filter(box => box.id !== transfer.source)
+                        .map(box => ({ value: box.id, label: `Коробка ${box.number}` }))}
+                    onChange={destination => setTransfer(prev => ({ ...prev, destination }))} />
+                <InputNumber aria-label="Количество для переноса" min={1} max={transfer.max} precision={0}
+                    value={transfer.quantity} onChange={quantity => setTransfer(prev => ({ ...prev, quantity }))} />
+                <Text>из {transfer.max} шт.</Text>
+            </Space>}
+        </Modal>
         <CameraScanModal open={cameraOpen} onClose={() => setCameraOpen(false)} onScan={scanCode} />
         <Alert showIcon type="info" style={{ marginBottom: 12 }}
             message="Перед проведением распределите всё количество из черновика по коробкам и закройте их. Количество в строке черновика можно изменить до упаковки." />
@@ -225,6 +250,15 @@ const ShipmentBoxes = ({ shipment }) => {
                                         [box.id]: { ...prev[box.id], [row.id]: value || 0 },
                                     }))} />
                                 : box.items.find((entry) => entry.shipment_item_id === row.id)?.quantity || 0 },
+                            ...(editable && openBoxes.length > 1 ? [{
+                                title: 'Перенос', render: (_, row) => {
+                                    const entry = box.items.find(item => item.shipment_item_id === row.id);
+                                    return entry && <Button size="small"
+                                        disabled={busy || boxes.some(isDirty)} onClick={() => setTransfer({
+                                            source: box.id, item: row.id, max: entry.quantity, quantity: 1,
+                                        })}>Перенести</Button>;
+                                },
+                            }] : []),
                         ]} />
                     {editable && hiddenCount > 0 && <Text type="secondary" style={{ fontSize: 12 }}>
                         Скрыто позиций, уже разложенных по другим коробкам: {hiddenCount}

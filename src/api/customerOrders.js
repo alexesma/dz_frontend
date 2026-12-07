@@ -44,8 +44,13 @@ export const reprintOwnStockLabel = (labelId) =>
 export const cancelOwnStockLabel = (labelId) =>
     api.post(`/customer-orders/assembly/own-labels/${labelId}/cancel`);
 
-export const createAssemblyRealization = (orderIds) =>
-    api.post('/customer-orders/assembly/realizations', { order_ids: orderIds });
+export const createAssemblyRealization = (orderIds, previewToken) =>
+    api.post('/customer-orders/assembly/realizations', {
+        order_ids: orderIds, preview_token: previewToken,
+    });
+
+export const transferAssemblyBoxItem = (documentId, boxId, payload) =>
+    api.post(`/customer-orders/assembly/realizations/${documentId}/boxes/${boxId}/transfer`, payload);
 
 export const listAssemblyBoxes = (documentId) =>
     api.get(`/customer-orders/assembly/realizations/${documentId}/boxes`);

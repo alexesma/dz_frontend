@@ -345,7 +345,7 @@ const CustomerOrderAssemblyPage = () => {
         if (!preview?.orderIds?.length) return;
         setBusy(true);
         try {
-            const response = await createAssemblyRealization(preview.orderIds);
+            const response = await createAssemblyRealization(preview.orderIds, preview.preview_token);
             message.success('Черновик реализации создан');
             setPreview(null);
             navigate(`/warehouse/shipments/${response.data.id}`);
@@ -853,12 +853,23 @@ const CustomerOrderAssemblyPage = () => {
         </Modal>
         <Modal open={!!preview} title={`Предпросмотр реализации · ${preview?.customer_name || ''}`}
             width={900} onCancel={() => setPreview(null)} onOk={makeDraft}
-            okText="Создать черновик" okButtonProps={{ disabled: !preview?.ready_total }}
+            okText="Создать черновик" okButtonProps={{ disabled: !preview?.ready_total || Boolean(preview?.conflicts?.length) }}
             confirmLoading={busy}>
             <Space style={{ marginBottom: 12 }} wrap>
                 <Tag color="green">Готово сейчас: {preview?.ready_total || 0} шт.</Tag>
                 <Tag>Останется на следующие реализации: {preview?.remaining_total || 0} шт.</Tag>
             </Space>
+            {preview?.requisites && <Space direction="vertical" style={{ width: '100%', marginBottom: 12 }}>
+                <Text><strong>Продавец</strong> · {preview.requisites.organization || 'Не указан'}
+                    {preview.requisites.organization_inn && ` · ИНН ${preview.requisites.organization_inn}`}</Text>
+                <Text><strong>Договор 1С</strong> · {[
+                    preview.requisites.contract.name, preview.requisites.contract.number,
+                    preview.requisites.contract.date,
+                ].filter(Boolean).join(' · ') || preview.requisites.contract.guid || 'Не указан'}</Text>
+                <Text><strong>Адрес доставки</strong> · {preview.requisites.delivery_address || 'Не указан'}</Text>
+                {preview.conflicts?.map(conflict => <Alert key={conflict} showIcon type="error" message={conflict} />)}
+                {preview.warnings?.map(warning => <Alert key={warning} showIcon type="warning" message={warning} />)}
+            </Space>}
             <Table rowKey="item_id"
                 size="small" pagination={{ pageSize: 20 }} dataSource={preview?.lines || []}
                 columns={[
@@ -868,6 +879,7 @@ const CustomerOrderAssemblyPage = () => {
                     { title: 'Уже в реализациях', dataIndex: 'committed' },
                     { title: 'В новый черновик', dataIndex: 'ready' },
                     { title: 'Останется', dataIndex: 'remaining_after_draft' },
+                    { title: 'Отказ', dataIndex: 'rejected' },
                 ]} />
         </Modal>
         <Modal open={!!labelModal} title="Этикетки позиции" footer={null}
