@@ -106,9 +106,9 @@ const ORDER_STATUS_LABELS = {
     ERROR: 'Ошибка',
 };
 const FULFILLMENT_LABELS = {
-    shipped: { text: 'Отгружен', color: 'green' },
-    partial: { text: 'Частично', color: 'gold' },
-    closed: { text: 'Закрыт', color: 'default' },
+    shipped: { text: 'Отгружен', color: '#389e0d' },
+    partial: { text: 'Частично', color: '#d48806' },
+    closed: { text: 'Закрыт', color: '#8c8c8c' },
 };
 const NEXT_ACTION_LABELS = {
     check_source: 'Проверить источник',
@@ -860,22 +860,19 @@ const CustomerOrdersPage = () => {
             dataIndex: 'status',
             key: 'status',
             width: '9%',
-            render: (value, record) => (
-                <span className="customer-order-single-line">
-                    {ORDER_STATUS_LABELS[value] || value || '—'}
-                    {FULFILLMENT_LABELS[record.fulfillment_state] ? (
-                        <>
-                            <br />
-                            <Tag
-                            color={FULFILLMENT_LABELS[record.fulfillment_state].color}
-                            style={{ marginInlineEnd: 0 }}
-                            >
-                            {FULFILLMENT_LABELS[record.fulfillment_state].text}
-                        </Tag>
-                        </>
-                    ) : null}
-                </span>
-            ),
+            render: (value, record) => {
+                const fulfillment = FULFILLMENT_LABELS[record.fulfillment_state];
+                return (
+                    <div style={{ whiteSpace: 'nowrap', lineHeight: 1.25 }}>
+                        <div>{ORDER_STATUS_LABELS[value] || value || '—'}</div>
+                        {fulfillment ? (
+                            <div style={{ fontSize: 12, color: fulfillment.color }}>
+                                {fulfillment.text}
+                            </div>
+                        ) : null}
+                    </div>
+                );
+            },
         },
         {
             title: 'Сумма',
