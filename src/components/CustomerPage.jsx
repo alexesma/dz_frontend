@@ -1,3 +1,5 @@
+import DispatchCalendar from './DispatchCalendar';
+import { validateCalendar } from '../utils/dispatchCalendar';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CustomerPricelistProgressModal from './CustomerPricelistProgressModal';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
@@ -1149,6 +1151,7 @@ const CustomerPage = () => {
                     pricelist_configs: configs,
                 });
                 setOrderConfigs(orderCfgs);
+                customerForm.setFieldValue("dispatch_calendar", customer.dispatch_calendar ?? null);
 
                 customerForm.setFieldsValue({
                     name: customer.name,
@@ -1179,6 +1182,7 @@ const CustomerPage = () => {
                     comment: customer.comment,
                     credit_control_mode: customer.credit_control_mode || 'off',
                     credit_limit: customer.credit_limit ?? null,
+                    order_reply_mode: customer.order_reply_mode || 'standard',
                     payment_terms_days: customer.payment_terms_days ?? 0,
                     return_window_days: customer.return_window_days ?? null,
                 });
@@ -2233,7 +2237,7 @@ const CustomerPage = () => {
                                 'return_window_days',
                             ];
                             setCustomerFormTab(
-                                requisiteFields.includes(failedField)
+                                failedField === 'dispatch_calendar' ? 'dispatch' : requisiteFields.includes(failedField)
                                     ? 'requisites'
                                     : (creditFields.includes(failedField) ? 'credit' : 'main')
                             );
@@ -2254,6 +2258,24 @@ const CustomerPage = () => {
                         activeKey={customerFormTab}
                         onChange={setCustomerFormTab}
                         items={[
+                            {
+                                key: 'dispatch',
+                                label: 'Отгрузка и логистика',
+                                forceRender: true,
+                                children: <>
+                                    <Form.Item name="order_reply_mode" label="Ответ на заказ по почте" initialValue="standard"
+                                        extra="Для своего склада нужна фактическая сборка. Если планируете перезаказ при отказе поставщика, выберите ответ после приёмки. После отправки клиенту перезаказ блокируется.">
+                                        <Select style={{ maxWidth: 520 }} options={[
+                                            { value: 'standard', label: 'По текущим правилам (достаточно подтверждения поставщика)' },
+                                            { value: 'received', label: 'После проведения прихода и подтверждения приёмки' },
+                                            { value: 'manual', label: 'Только вручную' },
+                                        ]} />
+                                    </Form.Item>
+                                    <Form.Item name="dispatch_calendar" rules={[{ validator: validateCalendar }]}>
+                                    <DispatchCalendar />
+                                    </Form.Item>
+                                </>,
+                            },
                             {
                                 key: 'main',
                                 label: 'Основное',

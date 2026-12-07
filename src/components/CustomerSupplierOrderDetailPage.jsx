@@ -1,3 +1,4 @@
+import SupplierReorder from './SupplierReorder';
 import { OpenProductButton } from './AutopartPopup';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -351,6 +352,8 @@ const CustomerSupplierOrderDetailPage = () => {
                     {fact('К отгрузке', record.ship_qty ?? '—')}
                     {Number(record.explicit_rejected_quantity || 0) > 0
                         && fact('Отказ', record.explicit_rejected_quantity)}
+                    {record.customer_order_item_id && Number(record.explicit_rejected_quantity) > 0 &&
+                        <SupplierReorder row={record} refresh={fetchData} />}
                 </div>
             ),
         },

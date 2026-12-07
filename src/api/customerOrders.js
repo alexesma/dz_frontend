@@ -22,9 +22,13 @@ export const approveExactStockSwitch = (itemId) =>
 export const keepCrossSource = (itemId) =>
     api.post(`/customer-orders/assembly/source-switch/${itemId}/keep-cross`);
 
-export const printOwnStockLabels = (stockItemIds, storageLocationId = null) =>
+export const confirmOwnPick = (labelIds) =>
+    api.post('/customer-orders/assembly/own-labels/confirm', { label_ids: labelIds });
+
+export const printOwnStockLabels = (stockItemIds, storageLocationId = null, perUnit = false) =>
     api.post('/customer-orders/assembly/own-labels/print', {
         stock_item_ids: stockItemIds,
+        per_unit: perUnit,
         storage_location_id: storageLocationId,
     });
 
@@ -344,3 +348,10 @@ export const syncPartsSoftDocuments = (days = 30) =>
         params: { days },
         timeout: 120000,
     });
+
+export const moveDispatch = (id, currentDay, action) =>
+    api.post(`/customer-orders/assembly/dispatch/${id}`, { current_day: currentDay, action });
+
+export const previewSupplierReorder = id => api.get(`/customer-orders/supplier-items/${id}/reorder`);
+export const approveSupplierReorder = (id, offer) =>
+    api.post(`/customer-orders/supplier-items/${id}/reorder`, offer);

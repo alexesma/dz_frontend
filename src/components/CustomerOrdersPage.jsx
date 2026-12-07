@@ -108,6 +108,7 @@ const ORDER_STATUS_LABELS = {
 const NEXT_ACTION_LABELS = {
     check_source: 'Проверить источник',
     accept_receipt: 'Принять поступление',
+    confirm_own_pick: 'Подтвердить сборку',
     print_own_labels: 'Напечатать этикетки',
     print_supplier_labels: 'Этикетки поставщика',
     create_realization: 'Создать реализацию',

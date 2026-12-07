@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PrinterOutlined, ReloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import './CustomerOrderAssemblyPage.css';
+import DispatchBoard from './DispatchBoard';
 import 'dayjs/locale/ru';
 import JsBarcode from 'jsbarcode';
 import { getCustomerById, getCustomersSummary } from '../api/customers';
@@ -13,10 +14,12 @@ import { getPrintJob } from '../api/printJobs';
 import {
     approveExactStockSwitch,
     cancelOwnStockLabel,
+    confirmOwnPick,
     createAssemblyRealization,
     getCustomerAssemblyPage,
     getOwnStockLabels,
     keepCrossSource,
+    moveDispatch,
     previewAssemblyRealization,
     printOwnStockLabels,
     reportOwnStockShortage,
@@ -35,6 +38,7 @@ const money = (value) => Number(value || 0).toLocaleString('ru-RU', {
 const ACTION_LABELS = {
     check_source: 'Проверить источник',
     accept_receipt: 'Принять поступление',
+    confirm_own_pick: 'Подтвердить сборку',
     print_own_labels: 'Этикетки нашего склада',
     print_supplier_labels: 'Этикетки поставщика',
     create_realization: 'Готово к реализации',
@@ -49,6 +53,14 @@ const defaultAssemblyDates = () => {
     const today = dayjs().startOf('day');
     return [today.subtract(today.day() === 1 ? 3 : 1, 'day'), today];
 };
+const todayMoscow = () => dayjs(new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit',
+}).format(new Date()));
+
+const departureKey = row => JSON.stringify([
+    row.customer_id, row.dispatch?.ready, row.customer_id ? null : row.id,
+]);
+
 const ASSEMBLY_FILTER_KEY = 'customer-assembly-filters';
 const readAssemblyFilters = () => {
     const source = window.location.search || window.sessionStorage.getItem(ASSEMBLY_FILTER_KEY) || '';
@@ -57,6 +69,7 @@ const readAssemblyFilters = () => {
     const from = params.get('date_from');
     const to = params.get('date_to');
     return {
+        grouped: params.get('grouped') !== '0' && !params.has('location_id') && params.get('view') !== 'dates',
         view: params.get('view') === 'dates' ? 'dates' : 'work',
         customerGroup: ['Retail', 'all'].includes(params.get('customer_group'))
             ? params.get('customer_group') : 'Wholesale',
@@ -111,6 +124,14 @@ const CustomerOrderAssemblyPage = () => {
     const { printHtml, printers } = usePrintDelivery();
     const navigate = useNavigate();
     const [orders, setOrders] = useState([]);
+    const [dispatchDay, setDispatchDay] = useState(todayMoscow);
+    const [grouped, setGrouped] = useState(initialFilters.grouped);
+    const [departure, setDeparture] = useState(null);
+    const [clock, setClock] = useState(Date.now);
+    useEffect(() => {
+        const timer = window.setInterval(() => setClock(Date.now()), 30000);
+        return () => window.clearInterval(timer);
+    }, []);
     const [total, setTotal] = useState(0);
     const loadRequestId = useRef(0);
     const [loading, setLoading] = useState(false);
@@ -127,6 +148,7 @@ const CustomerOrderAssemblyPage = () => {
     const [customerOptions, setCustomerOptions] = useState([]);
     const [selectedOrderIds, setSelectedOrderIds] = useState([]);
     const [focusedOrderId, setFocusedOrderId] = useState(null);
+    const [perUnit, setPerUnit] = useState(false);
     const [selectedStockIds, setSelectedStockIds] = useState([]);
     const [locationFilter, setLocationFilter] = useState(initialFilters.locationFilter);
     const [labelModal, setLabelModal] = useState(null);
@@ -140,7 +162,8 @@ const CustomerOrderAssemblyPage = () => {
         const requestId = ++loadRequestId.current;
         setLoading(true);
         try {
-            const params = { view, page, page_size: 50 };
+            const params = { view, page, grouped, page_size: grouped ? 10 : 50 };
+            if (grouped && dispatchDay) params.dispatch_day = dispatchDay.format('YYYY-MM-DD');
             if (customerGroup !== 'all') {
                 params.customer_group = customerGroup === 'Retail' ? 'retail' : 'wholesale';
             }
@@ -162,15 +185,16 @@ const CustomerOrderAssemblyPage = () => {
         } finally {
             if (requestId === loadRequestId.current) setLoading(false);
         }
-    }, [customerGroup, customerId, dateRange, serverQuery, view, page]);
+    }, [customerGroup, customerId, dateRange, serverQuery, view, page, grouped, dispatchDay]);
 
     useEffect(() => { void load(); }, [load]);
 
     useEffect(() => {
+        setDeparture(null);
         setSelectedOrderIds([]);
         setFocusedOrderId(null);
         setSelectedStockIds([]);
-    }, [customerGroup, customerId, dateRange, serverQuery, view, page]);
+    }, [customerGroup, customerId, dateRange, serverQuery, view, page, grouped, dispatchDay]);
 
     useEffect(() => {
         if (query === serverQuery) return undefined;
@@ -192,13 +216,14 @@ const CustomerOrderAssemblyPage = () => {
         }
         if (query.trim()) params.set('search', query.trim());
         if (locationFilter) params.set('location_id', locationFilter);
+        params.set('grouped', grouped ? '1' : '0');
         if (activeTab !== 'orders') params.set('tab', activeTab);
         if (page > 1) params.set('page', page);
         const next = params.toString();
         window.sessionStorage.setItem(ASSEMBLY_FILTER_KEY, next);
         if (next !== searchParams.toString()) setSearchParams(params, { replace: true });
     }, [view, customerGroup, customerId, dateRange, query, locationFilter,
-        activeTab, page, searchParams, setSearchParams]);
+        activeTab, grouped, page, searchParams, setSearchParams]);
 
     useEffect(() => {
         let cancelled = false;
@@ -251,13 +276,14 @@ const CustomerOrderAssemblyPage = () => {
     const customers = useMemo(() => [...customerOptions]
         .sort((a, b) => a.label.localeCompare(b.label, 'ru')), [customerOptions]);
 
-    const visibleOrders = orders;
+    const visibleOrders = grouped ? orders.filter(o => departureKey(o) === departure) : orders;
+    const selectedVisible = visibleOrders.filter(o => selectedOrderIds.includes(o.id));
 
     const focused = visibleOrders.find((order) => order.id === focusedOrderId)
         || visibleOrders.find((order) => selectedOrderIds.includes(order.id))
         || null;
-    const detailOrders = selectedOrderIds.length > 1
-        ? orders.filter((order) => selectedOrderIds.includes(order.id))
+    const detailOrders = selectedVisible.length
+        ? selectedVisible
         : focused ? [focused] : [];
     const detailRows = detailOrders.flatMap((order) => order.items.map((item) => ({
         ...item, key: `${order.id}-${item.id}`, order_number: order.number,
@@ -280,8 +306,31 @@ const CustomerOrderAssemblyPage = () => {
         !locationFilter || [...(row.location_choices || []), ...(row.printed_locations || [])]
             .some((location) => location.id === locationFilter));
 
+    const pendingFor = row => (row.pending_labels || []).filter(label =>
+        !locationFilter || label.location_id === locationFilter);
+    const selectedPending = visibleOwnRows.filter(row => selectedStockIds.includes(row.id))
+        .flatMap(pendingFor);
+    const confirmPick = async labels => {
+        if (!labels.length || busy) return;
+        setBusy(true);
+        try {
+            const { data } = await confirmOwnPick(labels.map(label => label.id));
+            if (data.quantity) message.success(`Сборка подтверждена: ${data.quantity} шт.`);
+            else message.info('Эти этикетки уже подтверждены');
+            if (data.response_errors?.length) {
+                message.warning(`Проверьте ответы клиентам по заказам ${data.response_errors.join(', ')}`);
+            }
+            setSelectedStockIds([]);
+        } catch (error) {
+            message.error(error?.response?.data?.detail || 'Не удалось подтвердить сборку');
+        } finally {
+            await load();
+            setBusy(false);
+        }
+    };
+
     const openPreview = async () => {
-        const ids = selectedOrderIds.length ? selectedOrderIds : focused ? [focused.id] : [];
+        const ids = detailOrders.map(o => o.id);
         if (!ids.length) { message.warning('Выберите заказ клиента'); return; }
         setBusy(true);
         try {
@@ -317,7 +366,7 @@ const CustomerOrderAssemblyPage = () => {
         const labels = [];
         try {
             for (let offset = 0; offset < ids.length; offset += 200) {
-                const response = await printOwnStockLabels(ids.slice(offset, offset + 200), locationFilter);
+                const response = await printOwnStockLabels(ids.slice(offset, offset + 200), locationFilter, perUnit);
                 labels.push(...(response.data || []));
             }
             if (!labels.length) {
@@ -411,10 +460,15 @@ const CustomerOrderAssemblyPage = () => {
         try {
             const { data } = await reportOwnStockShortage(shortage.row.id, {
                 found_quantity: Number(shortage.found || 0),
+                pending_label_ids: shortage.row.shortageIds || [],
                 storage_location_id: shortage.locationId,
                 comment: shortage.comment || null,
             });
             message.success(`В отказ ${data.rejected_quantity} шт.; создана инвентаризация по месту ${data.location}`);
+            if (shortage.row.shortageIds && shortage.found) {
+                message.warning('Найденное осталось в резерве. Напечатайте новую этикетку.');
+                await openLabels(shortage.row);
+            }
             if (data.response_already_sent) {
                 message.warning('Ответ клиенту уже отправлен: согласуйте отказ с клиентом');
             }
@@ -496,7 +550,31 @@ const CustomerOrderAssemblyPage = () => {
                 <div><Text type="secondary">{row.received_at ? dayjs(row.received_at).format('DD.MM.YY HH:mm') : '—'}</Text></div>
             </div>
         ) },
-        { title: 'Клиент', dataIndex: 'customer_name', width: 170 },
+        { title: 'Клиент · отгрузка (МСК)', width: 205, render: (_, row) => {
+            const plan = row.dispatch;
+            if (!plan) return row.customer_name;
+            const minutes = (Date.parse(plan.ready) - clock) / 60000;
+            const move = action => Modal.confirm({
+                title: action === 'next' ? 'Перенести остаток заказа на следующий день отгрузки?' : 'Вернуть дату по расписанию?',
+                content: 'Созданные накладные и заказы поставщикам останутся без изменений.',
+                okText: 'Подтвердить', cancelText: 'Отмена',
+                onOk: async () => {
+                    try {
+                        await moveDispatch(row.id, plan.day, action);
+                        await load();
+                    } catch (error) {
+                        message.error(error?.response?.data?.detail || 'Не удалось изменить дату');
+                    }
+                },
+            });
+            return <div>{row.customer_name}
+                <div><Tag color={minutes < 0 ? 'red' : minutes <= plan.warning_minutes ? 'orange' : 'blue'}>
+                    {dayjs(plan.day).format('DD.MM')} к {plan.ready.slice(11, 16)} · машина {plan.pickup.slice(11, 16)}
+                </Tag></div>
+                <Button size="small" type="link" onClick={() => move('next')}>Перенести</Button>
+                {plan.manual && <Button size="small" type="link" onClick={() => move('reset')}>По графику</Button>}
+            </div>;
+        } },
         { title: hint('Сумма', 'Сумма заказа и из чего она состоит'), key: 'amounts', width: 140, render: (_, row) => (
             <div>
                 <Text strong>{money(row.amounts.order)}</Text>
@@ -515,12 +593,19 @@ const CustomerOrderAssemblyPage = () => {
         { title: hint('Комплектация, шт.', 'Этикетки поставщика; собрано с нашего склада; уже в реализациях; готово к реализации прямо сейчас'), key: 'progress', width: 190, render: (_, row) => (
             <div>
                 {stat('Этикетки поставщика', row.counts.cross_labeled || 0)}
-                {stat('Собрано с нашего', row.counts.own_labeled || 0)}
+                {stat('Собрано с нашего', row.counts.own_picked || 0)}
                 {stat('В реализациях', row.counts.committed || 0)}
                 <div style={{ whiteSpace: 'nowrap' }}><Text type="secondary">К реализации: </Text>
                     <Tag color={row.counts.ready ? 'green' : 'default'} style={{ marginInlineEnd: 0 }}>{row.counts.ready || 0}</Tag></div>
             </div>
         ) },
+        { title: 'Ответ клиенту', key: 'reply', width: 145, render: (_, row) => <div>
+            <Tag color={({ sent: 'green', failed: 'red', sending: 'orange', test: 'purple' })[row.reply_state]}>
+                {({ sent: 'Отправлен', failed: 'Проверить почту', sending: 'Отправляется',
+                    test: 'Тестовый ответ', unconfigured: 'Без настройки', waiting: row.reply_mode === 'manual' ? 'Вручную' : 'Ожидает' })[row.reply_state]}
+            </Tag>
+            <div>{({ received: 'После приёмки', standard: 'По подтверждению', manual: 'Ручной режим' })[row.reply_mode]}</div>
+        </div> },
         { title: 'Следующий шаг', key: 'actions', width: 150, render: (_, row) => (row.actions || []).length
             ? row.actions.map((action) => <Tag key={action} color={action === 'create_realization' ? 'green' : 'blue'}>
                 {ACTION_LABELS[action] || action}
@@ -534,6 +619,11 @@ const CustomerOrderAssemblyPage = () => {
                 ? <Text>Поставщик: {row.supplier_names.join(' / ')}</Text>
                 : <Text type="secondary">{row.own_ordered > 0 ? 'Наш склад' : 'Поставщик не назначен'}</Text>}
             </div>
+            {row.refusals?.map((r, i) => <div key={i}><a href={`/customer-orders/suppliers/${r.order_id}`}>
+                Отказ поставщика · {r.quantity} шт. · проверить №{r.order_id}</a></div>)}
+            {row.replacements?.map(r => <div key={r.order_id}><a href={`/customer-orders/suppliers/${r.order_id}`}>
+                Перезаказ №{r.order_id} · {r.quantity} шт.</a></div>)}
+            {row.rejected > 0 && <Tag color="red">Отказ клиенту · {row.rejected}</Tag>}
             {row.actual_oem && row.actual_oem !== row.oem && <div><Text type="secondary">Подобрано: {row.actual_brand} {row.actual_oem}</Text></div>}
             {row.source_switch?.status === 'switched' && <div><Tag color="green">
                 {row.source_switch.basis === 'exact' ? 'После прихода выбран исходный артикул'
@@ -557,7 +647,7 @@ const CustomerOrderAssemblyPage = () => {
         ) },
         { title: hint('Комплектация', 'Наш склад: этикетки напечатаны / заказано. Поставщик: этикетки напечатаны / поступило. Принято — отмечено при приёмке.'), key: 'progress', width: 220, render: (_, row) => (
             <div>
-                {stat('Наш склад', `${row.own_labeled}/${row.own_ordered}`)}
+                {stat('Наш склад', `${row.own_picked}/${row.own_ordered}`)}
                 {stat('Поставщик', `${row.cross_labeled}/${row.received}`)}
                 {stat('Принято', (row.cross_stock_items || []).reduce((sum, item) => sum + Number(item.picked_quantity || 0), 0))}
                 {stat('В реализациях', row.committed)}
@@ -584,29 +674,38 @@ const CustomerOrderAssemblyPage = () => {
         }}>{row.orderNumber}</a></> },
         { title: 'Позиция', render: (_, row) => <><Text strong>{row.brand} {row.oem}</Text><br /><Text type="secondary">{row.name}</Text></> },
         { title: 'Место отбора', render: (_, row) => {
-            if (row.location) {
-                return <>{row.location}{row.location_split && <Tag style={{ marginLeft: 6 }}>несколько мест</Tag>}</>;
-            }
-            const printed = [...new Set((row.printed_locations || []).map((location) => location.name).filter(Boolean))].join(', ');
-            if (Number(row.remaining) <= 0 && Number(row.labeled) > 0) {
-                return <Text type="success">Собрано{printed ? ` (${printed})` : ''}</Text>;
-            }
-            if (Number(row.labeled) > 0) {
-                return <Text type="warning">Собрано {row.labeled} из {row.quantity}, остатка для остального нет</Text>;
-            }
-            return <Text type="danger">Нет свободного остатка</Text>;
+            const places = [...new Set((row.printed_locations || []).map(p => p.name))];
+            return <>
+                {places.length > 0 && <div>{places.join(', ')}</div>}
+                {row.remaining > 0 && <Text type={row.location ? 'secondary' : 'danger'}>
+                    {row.location ? `Для отбора: ${row.location}` : 'Нет свободного остатка'}
+                </Text>}
+                {row.picked === row.quantity && <Tag color="green">Собрано</Tag>}
+                {row.labeled > row.picked && <Tag color="orange">В сборке</Tag>}
+            </>;
         } },
-        { title: hint('Количество', 'Заказано / собрано (этикетки напечатаны) / осталось собрать'), key: 'qty', width: 160, render: (_, row) => (
+        { title: 'Количество', key: 'qty', width: 160, render: (_, row) => (
             <div>
                 {stat('Заказано', row.quantity)}
-                {stat('Собрано', `${row.labeled}/${row.quantity}`)}
-                {stat('Осталось', row.remaining)}
+                {stat('С этикеткой', row.labeled)}
+                {stat('Собрано', row.picked || 0)}
             </div>
         ) },
-        { title: '', key: 'labels', width: 190, render: (_, row) => <Space size={4} wrap>
+        { title: 'Действия', key: 'labels', width: 235, render: (_, row) => <Space size={4} wrap>
+            {pendingFor(row).length > 0 && <Button type="primary" size="small" loading={busy}
+                onClick={() => confirmPick(pendingFor(row))}>
+                Собрано · {pendingFor(row).reduce((sum, l) => sum + l.quantity, 0)} шт.
+            </Button>}
             <Button size="small" onClick={() => openLabels(row)}>Этикетки</Button>
+            {[...new Set(pendingFor(row).map(l => l.location_id))].map(id => {
+                const labels = pendingFor(row).filter(l => l.location_id === id);
+                return <Button size="small" danger key={id} onClick={() => openShortage({
+                    ...row, remaining: labels.reduce((sum, l) => sum + l.quantity, 0),
+                    shortageIds: labels.map(l => l.id), location_choices: [{ id, name: labels[0].location }],
+                })}>Недостача · {labels[0].location}</Button>;
+            })}
             {Number(row.remaining) > 0 && <Tooltip title="Нашли меньше, чем по системе: остальное в отказ и инвентаризация по месту">
-                <Button size="small" danger onClick={() => openShortage(row)}>Недостача</Button>
+                <Button size="small" danger onClick={() => openShortage(row)}>{row.labeled ? 'Недостача без этикетки' : 'Недостача'}</Button>
             </Tooltip>}
         </Space> },
     ];
@@ -617,6 +716,16 @@ const CustomerOrderAssemblyPage = () => {
             <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>Обновить</Button>
         </Space>
         <Space style={{ marginBottom: 16 }} wrap>
+            <Segmented value={grouped ? 'groups' : 'single'} options={[
+                { label: 'По заказам', value: 'single' }, { label: 'Отгрузки', value: 'groups' },
+            ]} onChange={value => { setOrders([]); setGrouped(value === 'groups'); setPage(1); }} />
+            {grouped && <Space wrap>
+                <Text strong>Дата отгрузки (МСК)</Text>
+                <ConfigProvider locale={ruRU}><DatePicker value={dispatchDay} format="DD.MM.YYYY"
+                    placeholder="Все даты" onChange={day => { setDispatchDay(day); setPage(1); }} /></ConfigProvider>
+                <Button onClick={() => { setDispatchDay(todayMoscow()); setPage(1); }}>Сегодня</Button>
+                <Button type="link" onClick={() => { setDispatchDay(null); setPage(1); }}>Все даты и без графика</Button>
+            </Space>}
             <Segmented value={view} onChange={(value) => {
                 setView(value);
                 setPage(1);
@@ -653,14 +762,27 @@ const CustomerOrderAssemblyPage = () => {
             message={`Печать этикеток · задание #${printJob.id}: ${PRINT_STATUS_LABELS[printJob.status] || printJob.status}`}
             description={printJob.error || (printJob.status === 'printed'
                 ? 'Компьютер печати сообщил об успешной передаче принтеру.'
-                : 'Этикетки уже учтены как собранные. Проверьте печать перед реализацией.')}
+                : 'Товар зарезервирован. После отбора подтвердите сборку.')}
         />}
+        {grouped && <>
+            {(serverQuery || view === 'dates') && <Alert type="warning" message="В группах показаны только заказы, подходящие под фильтры." />}
+            <DispatchBoard {...{ departureKey, orders, clock, loading, page, total }} selected={departure}
+                onPage={setPage} onSelect={({ key, ids }) => {
+                    setDeparture(key);
+                    setSelectedOrderIds(ids.length <= 100 ? ids : []);
+                    setFocusedOrderId(null);
+                    setSelectedStockIds([]);
+                    setLocationFilter(null);
+                    setActiveTab('orders');
+                }} />
+            {!visibleOrders.length && <Text type="secondary">Откройте группу для сборки и оформления реализации.</Text>}
+        </>}
         <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
             { key: 'orders', label: 'Заказы клиентов', children: <Space direction="vertical" style={{ width: '100%' }} size="middle">
-                <Card size="small" title="Заказы клиентов" extra={<Button type="primary" disabled={busy || !selectedOrderIds.length && !focused}
+                <Card size="small" title={detailOrders.length > 100 ? 'Выберите до 100 заказов для одной реализации' : 'Заказы клиентов'} extra={<Button type="primary" disabled={loading || busy || !detailOrders.length || detailOrders.length > 100}
                     onClick={openPreview}>Создать черновик реализации</Button>}>
                     <Table rowKey="id" size="small" loading={loading} dataSource={visibleOrders} columns={orderColumns}
-                        scroll={{ y: 300 }} pagination={{ current: page, pageSize: 50, total,
+                        scroll={{ y: 300 }} pagination={grouped ? false : { current: page, pageSize: 50, total,
                             showTotal: (count) => `${count} заказов` }}
                         onChange={(pagination) => setPage(pagination.current)}
                         onRow={(row) => ({ onClick: () => setFocusedOrderId(row.id) })}
@@ -668,7 +790,7 @@ const CustomerOrderAssemblyPage = () => {
                             getCheckboxProps: (row) => ({ disabled: !!selectedCustomer && row.customer_id !== selectedCustomer }),
                             onChange: setSelectedOrderIds }} />
                 </Card>
-                <Card size="small" title="Позиции выбранного заказа"
+                <Card size="small" title="Позиции выбранных заказов"
                     extra={<Button size="small" disabled={busy || !detailRows.some((row) => row.cross_stock_items?.length)}
                         onClick={acceptAllCross}>Принять все полученные</Button>}>
                     {detailRows.length ? <Table rowKey="key" size="small" columns={detailColumns}
@@ -677,26 +799,33 @@ const CustomerOrderAssemblyPage = () => {
                 </Card>
             </Space> },
             { key: 'own', label: 'Наш склад: заказы', children: <Space direction="vertical" style={{ width: '100%' }} size="middle">
-                <Alert showIcon type="info" message="Количество считается собранным при создании этикетки. Состояние задания печати показано выше; повторная печать не увеличивает собранное количество." />
+                <Alert showIcon type="info" message="Распечатайте этикетки, соберите товар и отметьте фактически собранные строки. При фильтре по ячейке подтверждается только отбор из этой ячейки." />
                 <Space wrap>
                     <Select allowClear showSearch optionFilterProp="label" placeholder="Место хранения"
                         style={{ width: 240 }} value={locationFilter}
                         onChange={(value) => { setLocationFilter(value || null); setSelectedStockIds([]); }}
                         options={locations} />
+                    <Segmented value={perUnit ? 'unit' : 'batch'} onChange={val => setPerUnit(val === 'unit')}
+                        options={[{ value: 'batch', label: 'На партию' }, { value: 'unit', label: 'На штуку' }]} />
                     <Button icon={<PrinterOutlined />} loading={busy} onClick={() => printLabels(visibleOwnRows.map((row) => row.id))}>
                         Печать по заказам текущей страницы
                     </Button>
                     <Button type="primary" icon={<PrinterOutlined />} loading={busy} disabled={!selectedStockIds.length}
                         onClick={() => printLabels(selectedStockIds)}>Печать выбранных</Button>
+                    <Button title="Подтвердить только выбранные этикетки" type="primary" loading={busy} disabled={!selectedPending.length || selectedPending.length > 1000}
+                        onClick={() => confirmPick(selectedPending)}>
+                        Всё собрано · {selectedPending.reduce((sum, label) => sum + label.quantity, 0)} шт.
+                    </Button>
+                    {selectedPending.length > 1000 && <Text type="warning">Выберите до 1000 этикеток</Text>}
                 </Space>
                 <Table rowKey="id" size="small" loading={loading} columns={ownColumns}
                     dataSource={visibleOwnRows} pagination={{ pageSize: 40 }} scroll={{ x: 900 }}
                     rowClassName={(row) => (Number(row.labeled) > 0
-                        ? (Number(row.remaining) <= 0 ? 'assembly-row-done' : 'assembly-row-partial') : '')}
+                        ? (row.picked === row.quantity ? 'assembly-row-done' : 'assembly-row-partial') : '')}
                     rowSelection={{ selectedRowKeys: selectedStockIds, onChange: setSelectedStockIds,
-                        getCheckboxProps: (row) => ({ disabled: row.remaining <= 0
+                        getCheckboxProps: (row) => ({ disabled: !pendingFor(row).length && (row.remaining <= 0
                             || !row.location || (locationFilter && !(row.location_choices || [])
-                                .some((location) => location.id === locationFilter)) }) }} />
+                                .some((location) => location.id === locationFilter))) }) }} />
             </Space> },
         ]} />
         <Modal open={!!shortage} title="Недостача при сборке" onCancel={() => setShortage(null)}
@@ -704,6 +833,7 @@ const CustomerOrderAssemblyPage = () => {
             confirmLoading={busy}>
             {shortage && <Space direction="vertical" style={{ width: '100%' }}>
                 <Text strong>{shortage.row.brand} {shortage.row.oem}</Text>
+                {shortage.row.shortageIds && <Alert type="warning" message="Неподтверждённые этикетки этой ячейки будут отменены. Найденный товар останется в резерве под новой этикеткой." />}
                 <Text type="secondary">Заказ {shortage.row.orderNumber} · осталось собрать {shortage.row.remaining} шт.</Text>
                 <div>
                     <Text>Сколько нашли на месте</Text><br />
@@ -746,7 +876,9 @@ const CustomerOrderAssemblyPage = () => {
                 <Card key={label.id} size="small" style={{ marginBottom: 8 }}>
                     <Space wrap>
                         <Text>{label.location} · {label.quantity} шт. · {label.barcode}</Text>
-                        <Button size="small" onClick={() => reprint(label)}>Повторить печать</Button>
+                        <Button size="small" onClick={() => reprint(label)}>
+                            {label.print_count ? 'Повторить печать' : 'Напечатать новую этикетку'}
+                        </Button>
                         <Button size="small" danger onClick={() => Modal.confirm({
                             title: 'Отменить сборку по этикетке?',
                             onOk: () => cancelLabel(label),
