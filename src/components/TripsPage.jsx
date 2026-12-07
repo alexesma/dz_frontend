@@ -7,6 +7,7 @@ import {
     Drawer,
     Form,
     Input,
+    InputNumber,
     Modal,
     Progress,
     Radio,
@@ -20,7 +21,11 @@ import {
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 
-import { listEtrnDirectory } from '../api/diadoc';
+import {
+    confirmDiadocCloudSignTask,
+    listEtrnDirectory,
+    startEtrnT1Sign,
+} from '../api/diadoc';
 import { listShipments } from '../api/inventory';
 import {
     changeTripTransport,
@@ -32,6 +37,7 @@ import {
     getTripEtrnPrefill,
     handOverTripPackages,
     listTrips,
+    reissueTripEtrn,
     scanTripPackage,
 } from '../api/trips';
 
@@ -200,7 +206,10 @@ function TripCard({ tripId, onChanged, dirs }) {
     const [transportOpen, setTransportOpen] = useState(false);
     const [note, setNote] = useState('');
     const [closeOpen, setCloseOpen] = useState(false);
-    const [prefillMissing, setPrefillMissing] = useState([]);
+    const [prefills, setPrefills] = useState([]);
+    const [weights, setWeights] = useState({});
+    const [signTask, setSignTask] = useState(null);
+    const [code, setCode] = useState('');
     const scanRef = useRef(null);
 
     const load = useCallback(async () => {
@@ -218,10 +227,10 @@ function TripCard({ tripId, onChanged, dirs }) {
     useEffect(() => {
         if (!trip) return;
         const customers = [...new Set(trip.stops.map((s) => s.customer_id).filter(Boolean))];
-        Promise.all(customers.map((c) => getTripEtrnPrefill(trip.id, c).catch(() => null)))
-            .then((rows) => setPrefillMissing(
-                [...new Set(rows.filter(Boolean).flatMap((r) => r.data.missing))],
-            ));
+        Promise.all(customers.map((c) => getTripEtrnPrefill(trip.id, c)
+            .then((r) => ({ customer: c, ...r.data }))
+            .catch(() => null)))
+            .then((rows) => setPrefills(rows.filter(Boolean)));
     }, [trip]);
 
     const run = async (action, okText) => {
@@ -248,6 +257,35 @@ function TripCard({ tripId, onChanged, dirs }) {
         setCloseOpen(false);
         setNote('');
     }, 'Погрузка закрыта');
+
+    const startSign = async (waybillId) => {
+        try {
+            const { data } = await startEtrnT1Sign(waybillId);
+            setCode('');
+            setSignTask(data);
+        } catch (e) {
+            message.error(errText(e, 'Не удалось запустить подпись'));
+        }
+        await load();
+    };
+
+    const confirmSign = async () => {
+        try {
+            await confirmDiadocCloudSignTask(signTask.id, code.trim());
+            message.success('Т1 подписан и отправлен');
+            setSignTask(null);
+        } catch (e) {
+            message.error(errText(e, 'Не удалось подтвердить подпись'));
+        }
+        await load();
+        onChanged();
+    };
+
+    const weightCustomers = prefills.filter((p) => (p.missing || []).some((m) => m.startsWith('масса')));
+    const blockers = [...new Set(prefills.flatMap((p) => (p.missing || []).filter((m) => {
+        if (!m.startsWith('масса')) return true;
+        return !weights[p.customer];
+    })))];
 
     if (!trip) return null;
     const { loading } = trip;
@@ -330,9 +368,19 @@ function TripCard({ tripId, onChanged, dirs }) {
             )}
 
             <Text strong>Электронная транспортная накладная</Text>
-            {prefillMissing.length > 0 && !trip.waybills.length && (
+            {!trip.waybills.length && blockers.length > 0 && (
                 <Alert type="warning" showIcon style={{ margin: '8px 0' }}
-                    message={`Для ЭТрН не хватает: ${prefillMissing.join(', ')}`} />
+                    message={`Для ЭТрН не хватает: ${blockers.join(', ')}`} />
+            )}
+            {!trip.waybills.length && weightCustomers.length > 0 && (
+                <Space wrap style={{ margin: '4px 0 8px' }}>
+                    {weightCustomers.map((p) => (
+                        <InputNumber key={p.customer} min={0} step={0.1} addonBefore={`Клиент ${p.customer}`}
+                            addonAfter="кг" placeholder="Масса брутто"
+                            value={weights[p.customer]}
+                            onChange={(v) => setWeights((w) => ({ ...w, [p.customer]: v }))} />
+                    ))}
+                </Space>
             )}
             <Table size="small" rowKey="id" pagination={false} dataSource={trip.waybills}
                 locale={{ emptyText: 'ЭТрН ещё не создана' }}
@@ -350,17 +398,51 @@ function TripCard({ tripId, onChanged, dirs }) {
                         render: (v, r) => (
                             <>
                                 {r.needs_reissue && <Tag color="error">Нужно переоформить</Tag>}
+                                {r.superseded_by && <Tag>Заменена №{r.superseded_by}</Tag>}
+                                {r.reissue_of && <Tag color="blue">Взамен №{r.reissue_of}</Tag>}
                                 {v ? <Text type="danger">{v}</Text> : null}
                             </>
                         ),
                     },
+                    {
+                        title: '', key: 'actions',
+                        render: (_, r) => {
+                            if (r.needs_reissue) {
+                                return (
+                                    <Button size="small" danger
+                                        onClick={() => run(() => reissueTripEtrn(r.id), 'Создан новый черновик ЭТрН')}>
+                                        Переоформить
+                                    </Button>
+                                );
+                            }
+                            if (['draft', 'error', 'sign_pending'].includes(r.status) && !r.superseded_by) {
+                                return (
+                                    <Button size="small" type="primary" onClick={() => startSign(r.id)}>
+                                        Подписать Т1
+                                    </Button>
+                                );
+                            }
+                            return null;
+                        },
+                    },
                 ]} />
+            {trip.waybills.some((w) => w.needs_reissue) && (
+                <Alert type="info" showIcon style={{ marginBottom: 8 }}
+                    message="После переоформления аннулируйте старую ЭТрН в Диадоке (раздел «Перевозки»)." />
+            )}
             {!trip.waybills.length && (
-                <Button size="small" disabled={prefillMissing.length > 0 || !trip.shipment_ids.length}
-                    onClick={() => run(() => createTripEtrn(trip.id), 'Черновики ЭТрН созданы')}>
+                <Button size="small" disabled={blockers.length > 0 || !trip.shipment_ids.length}
+                    onClick={() => run(() => createTripEtrn(trip.id, weights), 'Черновики ЭТрН созданы')}>
                     Создать ЭТрН из рейса
                 </Button>
             )}
+
+            <Modal title="Подпись Т1" open={Boolean(signTask)} onCancel={() => setSignTask(null)}
+                onOk={confirmSign} okText="Подписать" cancelText="Отмена" destroyOnClose>
+                <Text type="secondary">Введите код из SMS для облачной подписи.</Text>
+                <Input style={{ marginTop: 8 }} autoFocus placeholder="Код из SMS" value={code}
+                    onChange={(e) => setCode(e.target.value)} onPressEnter={confirmSign} />
+            </Modal>
 
             <Modal title="Закрыть погрузку с недогрузом" open={closeOpen} onCancel={() => setCloseOpen(false)}
                 onOk={closeLoading} okText="Закрыть" cancelText="Назад"

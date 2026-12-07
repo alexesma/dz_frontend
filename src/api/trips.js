@@ -16,4 +16,7 @@ export const changeTripTransport = (id, data) =>
     api.put(`/trips/${id}/transport`, data);
 export const getTripEtrnPrefill = (id, customerId) =>
     api.get(`/trips/${id}/etrn-prefill/${customerId}`);
-export const createTripEtrn = (id) => api.post(`/trips/${id}/etrn`);
+export const createTripEtrn = (id, weights = {}) =>
+    api.post(`/trips/${id}/etrn`, { weights });
+export const reissueTripEtrn = (waybillId) =>
+    api.post(`/trips/etrn/${waybillId}/reissue`);
