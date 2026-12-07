@@ -5,3 +5,60 @@
 .assembly-row-partial > td {
     background: #fffbe6 !important;
 }
+
+.customer-assembly {
+    min-width: 0;
+    padding: clamp(8px, 1.25vw, 20px);
+}
+
+.assembly-table .ant-table.ant-table-small .ant-table-thead > tr > th,
+.assembly-table .ant-table.ant-table-small .ant-table-tbody > tr > td {
+    padding: 5px 6px;
+    font-size: 12px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.assembly-table .ant-typography {
+    font-size: inherit;
+    line-height: inherit;
+}
+
+.assembly-table .ant-tag {
+    max-width: 100%;
+    margin-inline-end: 0;
+    padding-inline: 5px;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.assembly-table .ant-btn {
+    max-width: 100%;
+    height: auto;
+    min-height: 20px;
+    padding-inline: 5px;
+    font-size: inherit;
+    white-space: normal;
+}
+
+.assembly-table .ant-btn > span {
+    overflow-wrap: anywhere;
+}
+
+.assembly-table .assembly-inline-button {
+    padding-inline: 0;
+}
+
+.assembly-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 1px 6px;
+}
+
+.assembly-line {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}

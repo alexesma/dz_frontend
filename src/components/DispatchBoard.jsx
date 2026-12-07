@@ -7,7 +7,7 @@ export default function DispatchBoard({ departureKey, orders, clock, loading, pa
     for (const row of orders) {
         const key = departureKey(row);
         if (!groups.has(key)) groups.set(key, {
-            key, plan: row.dispatch, name: row.customer_name, ids: [], counts: {}, check: false,
+            key, plan: row.dispatch, receivedDay: row.received_day, name: row.customer_name, ids: [], counts: {}, check: false,
         });
         const group = groups.get(key);
         group.ids.push(row.id);
@@ -16,15 +16,17 @@ export default function DispatchBoard({ departureKey, orders, clock, loading, pa
             group.counts[field] = (group.counts[field] || 0) + value;
         }
     }
-    return <Table size="small" loading={loading} dataSource={[...groups.values()]}
-        style={{ marginBottom: 16 }} scroll={{ x: 850 }}
+    return <Table className="assembly-table" tableLayout="fixed" size="small" loading={loading} dataSource={[...groups.values()]}
+        style={{ marginBottom: 12 }}
         pagination={{ current: page, pageSize: 10, total, showSizeChanger: false,
             onChange: onPage, showTotal: n => `Групп отгрузки · ${n}` }}
         columns={[
             { title: 'Клиент', key: 'name', render: (_, r) => <><strong>{r.name}</strong>
                 <div>Заказов · {r.ids.length}</div></> },
-            { title: 'Сборка / машина · МСК', key: 'time', render: (_, { plan, counts }) => {
-                if (!plan) return <Tag>Без графика</Tag>;
+            { title: 'Сборка / машина · МСК', key: 'time', render: (_, { plan, counts, receivedDay }) => {
+                if (!plan) return <Tag>
+                    Без графика{receivedDay && ` · поступили ${dayjs(receivedDay).format('DD.MM.YYYY')}`}
+                </Tag>;
                 const left = (Date.parse(plan.ready) - clock) / 60000;
                 const late = counts.ready < counts.outstanding && left < 0;
                 return <Tag color={late ? 'red' : left >= 0 && left <= plan.warning_minutes ? 'orange' : 'blue'}>

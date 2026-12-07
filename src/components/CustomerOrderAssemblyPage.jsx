@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Card, ConfigProvider, DatePicker, Input, InputNumber, Modal, Segmented, Select, Space, Table, Tabs, Tag, Tooltip, Typography, message } from 'antd';
+import { Alert, Button, Card, ConfigProvider, DatePicker, Input, InputNumber, Modal, Popover, Segmented, Select, Space, Table, Tabs, Tag, Tooltip, Typography, message } from 'antd';
 import ruRU from 'antd/locale/ru_RU';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PrinterOutlined, ReloadOutlined } from '@ant-design/icons';
@@ -58,7 +58,7 @@ const todayMoscow = () => dayjs(new Intl.DateTimeFormat('sv-SE', {
 }).format(new Date()));
 
 const departureKey = row => JSON.stringify([
-    row.customer_id, row.dispatch?.ready, row.customer_id ? null : row.id,
+    row.customer_id, row.dispatch?.ready || row.received_day, row.customer_id ? null : row.id,
 ]);
 
 const ASSEMBLY_FILTER_KEY = 'customer-assembly-filters';
@@ -134,7 +134,8 @@ const CustomerOrderAssemblyPage = () => {
     }, []);
     const [total, setTotal] = useState(0);
     const loadRequestId = useRef(0);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(null);
     const [busy, setBusy] = useState(false);
     const [customerGroup, setCustomerGroup] = useState(initialFilters.customerGroup);
     const [customerId, setCustomerId] = useState(initialFilters.customerId);
@@ -161,9 +162,13 @@ const CustomerOrderAssemblyPage = () => {
     const load = useCallback(async () => {
         const requestId = ++loadRequestId.current;
         setLoading(true);
+        setLoadError(null);
         try {
             const params = { view, page, grouped, page_size: grouped ? 10 : 50 };
-            if (grouped && dispatchDay) params.dispatch_day = dispatchDay.format('YYYY-MM-DD');
+            if (grouped && dispatchDay) {
+                params.dispatch_day = dispatchDay.format('YYYY-MM-DD');
+                params.include_unscheduled = true;
+            }
             if (customerGroup !== 'all') {
                 params.customer_group = customerGroup === 'Retail' ? 'retail' : 'wholesale';
             }
@@ -175,12 +180,21 @@ const CustomerOrderAssemblyPage = () => {
             if (serverQuery.trim()) params.search = serverQuery.trim();
             const response = await getCustomerAssemblyPage(params);
             if (requestId === loadRequestId.current) {
+                const count = response.data?.total || 0;
+                if (page > 1 && (page - 1) * params.page_size >= count) {
+                    setPage(1);
+                    return;
+                }
                 setOrders(response.data?.items || []);
                 setTotal(response.data?.total || 0);
             }
         } catch (error) {
             if (requestId === loadRequestId.current) {
-                message.error(error?.response?.data?.detail || 'Не удалось загрузить комплектацию');
+                const detail = error?.response?.data?.detail;
+                setOrders([]);
+                setTotal(0);
+                setLoadError(typeof detail === 'string' ? detail
+                    : 'Не удалось загрузить комплектацию. Попробуйте обновить список.');
             }
         } finally {
             if (requestId === loadRequestId.current) setLoading(false);
@@ -531,7 +545,7 @@ const CustomerOrderAssemblyPage = () => {
     // Подпись «название: значение» в одну строку — так в одной ячейке
     // умещается несколько показателей и видно, что к чему относится.
     const stat = (label, value) => (
-        <div style={{ whiteSpace: 'nowrap' }}>
+        <div>
             <Text type="secondary">{label}: </Text>{value}
         </div>
     );
@@ -540,20 +554,9 @@ const CustomerOrderAssemblyPage = () => {
     );
 
     const orderColumns = [
-        { title: 'Заказ клиента', key: 'order', width: 120, render: (_, row) => (
-            <div>
-                <a href={`/customer-orders/${row.id}`} onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    openCustomerOrder(row.id);
-                }}>{row.number}</a>
-                <div><Text type="secondary">{row.received_at ? dayjs(row.received_at).format('DD.MM.YY HH:mm') : '—'}</Text></div>
-            </div>
-        ) },
-        { title: 'Клиент · отгрузка (МСК)', width: 205, render: (_, row) => {
+        { title: 'Заказ и клиент', key: 'order', width: '23%', render: (_, row) => {
             const plan = row.dispatch;
-            if (!plan) return row.customer_name;
-            const minutes = (Date.parse(plan.ready) - clock) / 60000;
+            const minutes = plan ? (Date.parse(plan.ready) - clock) / 60000 : null;
             const move = action => Modal.confirm({
                 title: action === 'next' ? 'Перенести остаток заказа на следующий день отгрузки?' : 'Вернуть дату по расписанию?',
                 content: 'Созданные накладные и заказы поставщикам останутся без изменений.',
@@ -567,49 +570,80 @@ const CustomerOrderAssemblyPage = () => {
                     }
                 },
             });
-            return <div>{row.customer_name}
-                <div><Tag color={minutes < 0 ? 'red' : minutes <= plan.warning_minutes ? 'orange' : 'blue'}>
-                    {dayjs(plan.day).format('DD.MM')} к {plan.ready.slice(11, 16)} · машина {plan.pickup.slice(11, 16)}
-                </Tag></div>
-                <Button size="small" type="link" onClick={() => move('next')}>Перенести</Button>
-                {plan.manual && <Button size="small" type="link" onClick={() => move('reset')}>По графику</Button>}
-            </div>;
+            return <>
+                <div className="assembly-metrics">
+                    <a href={`/customer-orders/${row.id}`} onClick={event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        openCustomerOrder(row.id);
+                    }}>{row.number}</a>
+                    <Text type="secondary">{row.received_at ? dayjs(row.received_at).format('DD.MM.YY HH:mm') : '—'}</Text>
+                </div>
+                <div className="assembly-line" title={row.customer_name}><Text strong>{row.customer_name}</Text></div>
+                {plan && <div className="assembly-metrics">
+                    <Tag color={minutes < 0 ? 'red' : minutes <= plan.warning_minutes ? 'orange' : 'blue'}
+                        title="Дата, время готовности и время машины по Москве">
+                        {dayjs(plan.day).format('DD.MM')} · {plan.ready.slice(11, 16)} / {plan.pickup.slice(11, 16)}
+                    </Tag>
+                    <Popover title="Отгрузка (МСК)" trigger="click" content={<Space wrap>
+                        <Button size="small" onClick={() => move('next')}>Перенести</Button>
+                        {plan.manual && <Button size="small" onClick={() => move('reset')}>По графику</Button>}
+                    </Space>}>
+                        <Button type="link" size="small" className="assembly-inline-button"
+                            onClick={event => event.stopPropagation()}>Дата</Button>
+                    </Popover>
+                </div>}
+            </>;
         } },
-        { title: hint('Сумма', 'Сумма заказа и из чего она состоит'), key: 'amounts', width: 140, render: (_, row) => (
-            <div>
-                <Text strong>{money(row.amounts.order)}</Text>
-                {stat('Наш склад', money(row.amounts.own))}
-                {stat('Кросс-докинг', money(row.amounts.cross))}
+        { title: 'Сумма', key: 'amounts', width: '15%', render: (_, row) => <>
+            <Text strong>{money(row.amounts.order)}</Text>
+            {stat('Наш склад', money(row.amounts.own))}
+            {stat('Кросс-докинг', money(row.amounts.cross))}
+        </> },
+        { title: 'Состав заказа', key: 'size', width: '17%', render: (_, { counts }) => <>
+            <div className="assembly-metrics">
+                <span>Позиций <b>{counts.lines || 0}</b></span>
+                <span>Пришло <b>{counts.received || 0}</b></span>
             </div>
-        ) },
-        { title: hint('Состав заказа', 'Позиций в заказе, сколько штук уже пришло, отказано и сколько ещё ждём от поставщика'), key: 'size', width: 130, render: (_, row) => (
-            <div>
-                {stat('Позиций', row.counts.lines || 0)}
-                {stat('Пришло', `${row.counts.received || 0} шт.`)}
-                {stat('Отказ', `${row.counts.rejected || 0} шт.`)}
-                {stat('Ждём', `${row.counts.awaiting_receipt || 0} шт.`)}
+            <div className="assembly-metrics">
+                <span>Ждём <b>{counts.awaiting_receipt || 0}</b></span>
+                <Text type={counts.rejected ? 'danger' : 'secondary'}>Отказ {counts.rejected || 0}</Text>
             </div>
-        ) },
-        { title: hint('Комплектация, шт.', 'Этикетки поставщика; собрано с нашего склада; уже в реализациях; готово к реализации прямо сейчас'), key: 'progress', width: 190, render: (_, row) => (
-            <div>
-                {stat('Этикетки поставщика', row.counts.cross_labeled || 0)}
-                {stat('Собрано с нашего', row.counts.own_picked || 0)}
-                {stat('В реализациях', row.counts.committed || 0)}
-                <div style={{ whiteSpace: 'nowrap' }}><Text type="secondary">К реализации: </Text>
-                    <Tag color={row.counts.ready ? 'green' : 'default'} style={{ marginInlineEnd: 0 }}>{row.counts.ready || 0}</Tag></div>
+        </> },
+        { title: 'Комплектация, шт.', key: 'progress', width: '19%', render: (_, { counts }) => <>
+            <div className="assembly-metrics">
+                <span title="Этикетки поставщика">Этикетки <b>{counts.cross_labeled || 0}</b></span>
+                <span title="Собрано с нашего склада">Собрано <b>{counts.own_picked || 0}</b></span>
             </div>
-        ) },
-        { title: 'Ответ клиенту', key: 'reply', width: 145, render: (_, row) => <div>
+            <div className="assembly-metrics">
+                <span>В реализациях <b>{counts.committed || 0}</b></span>
+                <Tag color={counts.ready ? 'green' : 'default'}>Готово {counts.ready || 0}</Tag>
+            </div>
+        </> },
+        { title: 'Ответ клиенту', key: 'reply', width: '13%', render: (_, row) => <>
             <Tag color={({ sent: 'green', failed: 'red', sending: 'orange', test: 'purple' })[row.reply_state]}>
                 {({ sent: 'Отправлен', failed: 'Проверить почту', sending: 'Отправляется',
                     test: 'Тестовый ответ', unconfigured: 'Без настройки', waiting: row.reply_mode === 'manual' ? 'Вручную' : 'Ожидает' })[row.reply_state]}
             </Tag>
             <div>{({ received: 'После приёмки', standard: 'По подтверждению', manual: 'Ручной режим' })[row.reply_mode]}</div>
-        </div> },
-        { title: 'Следующий шаг', key: 'actions', width: 150, render: (_, row) => (row.actions || []).length
-            ? row.actions.map((action) => <Tag key={action} color={action === 'create_realization' ? 'green' : 'blue'}>
-                {ACTION_LABELS[action] || action}
-            </Tag>) : <Text type="secondary">Действий нет</Text> },
+        </> },
+        { title: 'Следующий шаг', key: 'actions', render: (_, { actions = [] }) => {
+            if (!actions.length) return <Text type="secondary">Действий нет</Text>;
+            return <div className="assembly-metrics">
+                <Tag color={actions[0] === 'create_realization' ? 'green' : 'blue'}>
+                    {ACTION_LABELS[actions[0]] || actions[0]}
+                </Tag>
+                {actions.length > 1 && <Popover title="Действия по заказу" trigger="click"
+                    content={<Space direction="vertical" size={4}>
+                        {actions.map(action => <Tag key={action} color={action === 'create_realization' ? 'green' : 'blue'}>
+                            {ACTION_LABELS[action] || action}
+                        </Tag>)}
+                    </Space>}>
+                    <Button type="link" size="small" className="assembly-inline-button"
+                        onClick={event => event.stopPropagation()}>Ещё {actions.length - 1}</Button>
+                </Popover>}
+            </div>;
+        } },
     ];
 
     const detailColumns = [
@@ -633,7 +667,7 @@ const CustomerOrderAssemblyPage = () => {
             </Tag></div>}
             {row.source_switch?.status === 'blocked' && <div>
                 <Tag color="orange">Проверьте источник: {row.source_switch.reason}</Tag>
-                <Space size="small">
+                <Space size="small" wrap>
                     <Button size="small" disabled={busy} onClick={() => decideSourceSwitch(row, true)}>Выбрать поступивший</Button>
                     <Button size="small" disabled={busy} onClick={() => decideSourceSwitch(row, false)}>Оставить выбранный</Button>
                 </Space>
@@ -710,7 +744,20 @@ const CustomerOrderAssemblyPage = () => {
         </Space> },
     ];
 
-    return <div style={{ padding: 24 }}>
+    const resetFilters = () => {
+        setDispatchDay(null);
+        setGrouped(false);
+        setView('work');
+        setCustomerGroup('all');
+        setCustomerId(null);
+        setQuery('');
+        setServerQuery('');
+        setLocationFilter(null);
+        setActiveTab('orders');
+        setPage(1);
+    };
+
+    return <div className="customer-assembly">
         <Space style={{ marginBottom: 16 }} wrap>
             <Title level={4} style={{ margin: 0 }}>Комплектация заказов клиентов</Title>
             <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>Обновить</Button>
@@ -756,6 +803,14 @@ const CustomerOrderAssemblyPage = () => {
             <Input.Search style={{ width: 270 }} allowClear placeholder="Заказ или артикул"
                 value={query} onChange={(event) => setQuery(event.target.value)} />
         </Space>
+        {loadError && <Alert showIcon type="error" style={{ marginBottom: 12 }}
+            message={loadError} action={<Button size="small" onClick={load}>Повторить</Button>} />}
+        {!loading && !loadError && !total && <Alert showIcon type="info" style={{ marginBottom: 12 }}
+            message="По выбранным фильтрам заказов нет"
+            action={<Button size="small" onClick={resetFilters}>Все заказы к комплектации</Button>} />}
+        {grouped && dispatchDay && <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+            Отгрузки по графику и заказы без графика, поступившие в выбранный день
+        </Text>}
         {printJob && <Alert style={{ marginBottom: 16 }} showIcon
             type={printJob.status === 'printed' ? 'success'
                 : printJob.status === 'error' ? 'error' : 'warning'}
@@ -775,26 +830,27 @@ const CustomerOrderAssemblyPage = () => {
                     setLocationFilter(null);
                     setActiveTab('orders');
                 }} />
-            {!visibleOrders.length && <Text type="secondary">Откройте группу для сборки и оформления реализации.</Text>}
+            {orders.length > 0 && !visibleOrders.length && <Text type="secondary">Откройте группу для сборки и оформления реализации.</Text>}
         </>}
-        <Tabs activeKey={activeTab} onChange={setActiveTab} items={[
+        <Tabs hidden={grouped && !visibleOrders.length} activeKey={activeTab} onChange={setActiveTab} items={[
             { key: 'orders', label: 'Заказы клиентов', children: <Space direction="vertical" style={{ width: '100%' }} size="middle">
                 <Card size="small" title={detailOrders.length > 100 ? 'Выберите до 100 заказов для одной реализации' : 'Заказы клиентов'} extra={<Button type="primary" disabled={loading || busy || !detailOrders.length || detailOrders.length > 100}
                     onClick={openPreview}>Создать черновик реализации</Button>}>
-                    <Table rowKey="id" size="small" loading={loading} dataSource={visibleOrders} columns={orderColumns}
-                        scroll={{ y: 300 }} pagination={grouped ? false : { current: page, pageSize: 50, total,
+                    <Table className="assembly-table" tableLayout="fixed" rowKey="id" size="small" loading={loading}
+                        dataSource={visibleOrders} columns={orderColumns}
+                        scroll={{ y: 'max(320px, calc(100dvh - 340px))' }} pagination={grouped ? false : { current: page, pageSize: 50, total,
                             showTotal: (count) => `${count} заказов` }}
                         onChange={(pagination) => setPage(pagination.current)}
                         onRow={(row) => ({ onClick: () => setFocusedOrderId(row.id) })}
-                        rowSelection={{ selectedRowKeys: selectedOrderIds,
+                        rowSelection={{ columnWidth: 34, selectedRowKeys: selectedOrderIds,
                             getCheckboxProps: (row) => ({ disabled: !!selectedCustomer && row.customer_id !== selectedCustomer }),
                             onChange: setSelectedOrderIds }} />
                 </Card>
                 <Card size="small" title="Позиции выбранных заказов"
                     extra={<Button size="small" disabled={busy || !detailRows.some((row) => row.cross_stock_items?.length)}
                         onClick={acceptAllCross}>Принять все полученные</Button>}>
-                    {detailRows.length ? <Table rowKey="key" size="small" columns={detailColumns}
-                        dataSource={detailRows} pagination={{ pageSize: 30 }} scroll={{ y: 380 }} />
+                    {detailRows.length ? <Table rowKey="key" size="small" columns={detailColumns.map(column => ({ ...column, width: undefined }))}
+                        className="assembly-table" tableLayout="fixed" dataSource={detailRows} pagination={{ pageSize: 30 }} scroll={{ y: 380 }} />
                         : <Text type="secondary">Выберите заказ в верхней таблице.</Text>}
                 </Card>
             </Space> },
@@ -818,8 +874,9 @@ const CustomerOrderAssemblyPage = () => {
                     </Button>
                     {selectedPending.length > 1000 && <Text type="warning">Выберите до 1000 этикеток</Text>}
                 </Space>
-                <Table rowKey="id" size="small" loading={loading} columns={ownColumns}
-                    dataSource={visibleOwnRows} pagination={{ pageSize: 40 }} scroll={{ x: 900 }}
+                <Table rowKey="id" size="small" loading={loading} columns={ownColumns.map(column => ({ ...column, width: undefined }))}
+                    className="assembly-table" tableLayout="fixed"
+                    dataSource={visibleOwnRows} pagination={{ pageSize: 40 }}
                     rowClassName={(row) => (Number(row.labeled) > 0
                         ? (row.picked === row.quantity ? 'assembly-row-done' : 'assembly-row-partial') : '')}
                     rowSelection={{ selectedRowKeys: selectedStockIds, onChange: setSelectedStockIds,
