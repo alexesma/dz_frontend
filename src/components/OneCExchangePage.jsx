@@ -570,20 +570,34 @@ const OneCExchangePage = () => {
         {
             title: 'УНФ',
             key: 'unf',
-            width: 250,
+            width: 300,
             render: (_, row) => {
-                if (row.unf?.error) return <Tooltip title={row.unf.error}><Tag color="red">Ошибка</Tag></Tooltip>;
-                if (row.unf?.received_at) return (
-                    <Space direction="vertical" size={0}>
-                        <Tag color={row.unf.posted === (row.event_type === 'posted') ? 'green' : 'red'}>
-                            {row.unf.posted ? 'Проведён' : 'Не проведён'}
-                        </Tag>
-                        <Text type="secondary">{row.unf.number || row.unf.ref || 'Ответ без номера'}</Text>
+                if (row.unf?.error) {
+                    return <Tooltip title={row.unf.error}><Tag color="red">Ошибка: наведите, чтобы увидеть поле</Tag></Tooltip>;
+                }
+                if (row.unf?.excluded_at) {
+                    return <Tooltip title={row.unf.exclusion_reason}><Tag color="orange">Исключён из обмена</Tag></Tooltip>;
+                }
+                const stages = row.stages || {};
+                const mark = (value) => (value === true ? '✓' : value === false ? '✗' : '?');
+                const color = (value) => (value === true ? 'green' : value === false ? 'default' : 'gold');
+                const hint = 'Вопрос: УНФ приняла сообщение, но о документе ничего не ответила';
+                return (
+                    <Space direction="vertical" size={2}>
+                        <Space size={4} wrap>
+                            <Tag color={color(stages.delivered)}>{mark(stages.delivered)} Доставлен</Tag>
+                            <Tooltip title={stages.created === null ? hint : undefined}>
+                                <Tag color={color(stages.created)}>{mark(stages.created)} Создан</Tag>
+                            </Tooltip>
+                            <Tooltip title={stages.posted === null ? hint : undefined}>
+                                <Tag color={color(stages.posted)}>{mark(stages.posted)} Проведён</Tag>
+                            </Tooltip>
+                        </Space>
+                        <Text type="secondary">
+                            {row.unf?.number || row.unf?.ref || stages.title || 'Не отправлено'}
+                        </Text>
                     </Space>
                 );
-                if (row.unf?.transport_confirmed_at) return <Tag color="cyan">Прочитано УНФ</Tag>;
-                if (row.unf?.message_no) return <Tag color="blue">Отправлено №{row.unf.message_no}</Tag>;
-                return <Tag>Не отправлено</Tag>;
             },
         },
         {
