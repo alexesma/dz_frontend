@@ -105,6 +105,11 @@ const ORDER_STATUS_LABELS = {
     SENT: 'Отправлен',
     ERROR: 'Ошибка',
 };
+const FULFILLMENT_LABELS = {
+    shipped: { text: 'Отгружен', color: 'green' },
+    partial: { text: 'Частично', color: 'gold' },
+    closed: { text: 'Закрыт', color: 'default' },
+};
 const NEXT_ACTION_LABELS = {
     check_source: 'Проверить источник',
     accept_receipt: 'Принять поступление',
@@ -855,9 +860,20 @@ const CustomerOrdersPage = () => {
             dataIndex: 'status',
             key: 'status',
             width: '9%',
-            render: (value) => (
+            render: (value, record) => (
                 <span className="customer-order-single-line">
                     {ORDER_STATUS_LABELS[value] || value || '—'}
+                    {FULFILLMENT_LABELS[record.fulfillment_state] ? (
+                        <>
+                            <br />
+                            <Tag
+                            color={FULFILLMENT_LABELS[record.fulfillment_state].color}
+                            style={{ marginInlineEnd: 0 }}
+                            >
+                            {FULFILLMENT_LABELS[record.fulfillment_state].text}
+                        </Tag>
+                        </>
+                    ) : null}
                 </span>
             ),
         },
