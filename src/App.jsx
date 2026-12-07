@@ -47,6 +47,7 @@ import OutgoingCustomerDocumentsPage from './components/OutgoingCustomerDocument
 import DiadocPage from './components/DiadocPage';
 import OzonSellerPage from './components/OzonSellerPage';
 import OneCExchangePage from './components/OneCExchangePage';
+import TripsPage from './components/TripsPage';
 import CustomerOrdersPage from './components/CustomerOrdersPage';
 import CustomerOrderDetailPage from './components/CustomerOrderDetailPage';
 import CustomerSupplierOrdersPage from './components/CustomerSupplierOrdersPage';
@@ -209,6 +210,7 @@ const AppRoutes = () => (
         <Route path="/documents/diadoc" element={<RequireAdmin><DiadocPage /></RequireAdmin>} />
         <Route path="/ozon" element={<RequireAdmin><OzonSellerPage /></RequireAdmin>} />
         <Route path="/documents/1c" element={<RequireAdmin><OneCExchangePage /></RequireAdmin>} />
+        <Route path="/trips" element={<RequireAuth><TripsPage /></RequireAuth>} />
 
         {/* Providers */}
         <Route path="/providers" element={<RequireAuth><ProvidersList /></RequireAuth>} />
