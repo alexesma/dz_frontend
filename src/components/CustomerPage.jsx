@@ -1,3 +1,4 @@
+import { getPrintDevices } from '../api/printJobs';
 import DispatchCalendar from './DispatchCalendar';
 import { validateCalendar } from '../utils/dispatchCalendar';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -313,6 +314,7 @@ const CustomerPage = () => {
     const [newReclamationEmail, setNewReclamationEmail] = useState('');
     const [reclamationEmailSaving, setReclamationEmailSaving] = useState(false);
 
+    const [emexPrinters, setEmexPrinters] = useState([]);
     const [configModalVisible, setConfigModalVisible] = useState(false);
     const [editingConfig, setEditingConfig] = useState(null);
     const [copyConfigModalVisible, setCopyConfigModalVisible] = useState(false);
@@ -1537,6 +1539,11 @@ const CustomerPage = () => {
 
     // Работа с конфигурациями
     const openConfigModal = async (config = null) => {
+        if (user?.role === 'admin') {
+            getPrintDevices().then(({ data }) => setEmexPrinters(data)).catch(() => {
+                setEmexPrinters([]);
+            });
+        }
         setEditingConfig(config);
         const configId = config?.id || null;
         setSelectedPriceConfigId(configId);
@@ -3137,6 +3144,34 @@ const CustomerPage = () => {
                         </Form.Item>
                     </div>
 
+                    <Form.Item name="emex_price_list_code" label="Прайс через API Emex"
+                        extra={editingConfig
+                            ? `Четыре буквы из Emex. Токен сервера: EMEX_API_TOKEN_${editingConfig.id}. При заполнении код заменяет почтовый канал.`
+                            : 'Четыре латинские буквы. Сохраните конфигурацию, чтобы узнать имя переменной токена.'}
+                        normalize={value => value?.trim().toUpperCase() || null}
+                        rules={[{ pattern: /^[A-Z]{4}$/, message: 'Введите четыре латинские буквы' }]}>
+                        <Input maxLength={4} placeholder="ABCD" />
+                    </Form.Item>
+                    <Form.Item name="emex_auto_publish" label="Публиковать прайс Emex по расписанию"
+                        valuePropName="checked" extra="Включите после проверки первого прайса. Полная загрузка заменяет ассортимент в Emex.">
+                        <Switch />
+                    </Form.Item>
+                    <Form.Item name="emex_import_orders" label="Загружать заказы Emex каждые 10 минут"
+                        valuePropName="checked"
+                        extra="Сверяем письма с заказами из API. Письма без совпадения сохраняются для проверки.">
+                        <Switch />
+                    </Form.Item>
+                    {user?.role === 'admin' && (
+                        <Form.Item name="emex_sticker_printer_id" label="Принтер стикеров Emex"
+                            normalize={value => value ?? null}
+                            extra="После проведения реализации отправляет PDF Emex на ленту. Очистите поле, чтобы отключить автопечать.">
+                            <Select allowClear placeholder="Выберите принтер, зарегистрированный на Windows"
+                                options={emexPrinters.filter(printer => printer.active).map(printer => ({
+                                    value: printer.id,
+                                    label: `${printer.display_name} · ${printer.machine_id}${printer.online ? '' : ' · офлайн'}`,
+                                }))} />
+                        </Form.Item>
+                    )}
                     <Form.Item
                         name="emails"
                         label="Email для отправки"

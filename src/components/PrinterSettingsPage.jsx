@@ -15,6 +15,8 @@ import {
 const { Title, Text } = Typography;
 const KIND_LABELS = { label: 'Этикетки', a4: 'Документы A4' };
 const STATUS_LABELS = {
+    emex_prepare: 'Подготовка стикеров Emex',
+    emex_unknown: 'Проверить документ в Emex',
     pending: 'Ожидает', claimed: 'Передано компьютеру',
     printed: 'Отправлено в принтер', error: 'Ошибка',
 };
@@ -161,7 +163,8 @@ const PrinterSettingsPage = () => {
                         userMap[row.user_id]?.name || userMap[row.user_id]?.email || `#${row.user_id}` },
                     { title: 'Форма', dataIndex: 'title' },
                     { title: 'Принтер', dataIndex: 'printer_name' },
-                    { title: 'Статус', render: (_, row) => <Tag color={row.status === 'error'
+                    { title: 'Документ Emex', dataIndex: 'emex_document_id' },
+                    { title: 'Статус', render: (_, row) => <Tag color={['error', 'emex_unknown'].includes(row.status)
                         ? 'red' : row.status === 'printed' ? 'green' : 'blue'}>
                         {STATUS_LABELS[row.status] || row.status}</Tag> },
                     { title: 'Ошибка', dataIndex: 'error', render: (value) =>

@@ -529,6 +529,9 @@ const ShipmentDetailPage = () => {
                 message.warning(response.data.credit_warning.message, 8);
             }
             message.success('Накладная проведена — остатки списаны');
+            const stickers = response?.data?.emex_stickers;
+            if (stickers?.error) message.warning(stickers.error, 8);
+            if (stickers?.message) message.info(stickers.message, 8);
             fetchShipment();
         } catch (err) {
             message.error(formatApiDetail(err?.response?.data?.detail, 'Ошибка проведения'));

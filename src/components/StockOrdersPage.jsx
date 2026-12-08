@@ -757,6 +757,8 @@ const StockOrdersPage = () => {
             if (result.credit_warning?.message) {
                 message.warning(result.credit_warning.message, 8);
             }
+            if (result.emex_stickers?.error) message.warning(result.emex_stickers.error, 8);
+            if (result.emex_stickers?.message) message.info(result.emex_stickers.message, 8);
             message.success(
                 result.already_dispatched
                     ? `Заказ #${orderId} уже связан с проведённой накладной`
