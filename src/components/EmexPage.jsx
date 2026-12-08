@@ -249,7 +249,8 @@ export default function EmexPage() {
                     { title: 'Сессия', dataIndex: 'session_id' },
                     { title: 'Статус', dataIndex: 'status' },
                     { title: 'Строк / ошибок', render: (_, r) => `${r.rows} / ${r.rejectedRows ?? '—'}` },
-                    { title: 'Результат', render: (_, r) => r.error || '—' },
+                    { title: 'Результат', render: (_, r) => r.error ? <Text type="danger">{r.error}</Text>
+                        : r.warning ? <Text type="warning">{r.warning}</Text> : '—' },
                     { title: '', render: (_, r) => <Button size="small" onClick={() => setResult(r)}>Подробнее</Button> },
                 ]} />
             </> },
