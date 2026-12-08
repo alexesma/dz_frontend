@@ -12,3 +12,5 @@ export const deletePrintAssignment = (id) =>
 export const getAdminPrintJobs = () => api.get('/print-jobs/admin/jobs');
 export const retryPrintJob = (id) =>
     api.post(`/print-jobs/admin/jobs/${id}/retry`);
+export const resolveEmexPrintJob = (id, documentId) =>
+    api.post(`/print-jobs/admin/jobs/${id}/emex-resolve`, { document_id: documentId || null });

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    Alert, Button, Card, Checkbox, Form, Popconfirm, Select, Space, Table, Tag,
-    Typography, message,
+    Alert, Button, Card, Checkbox, Form, InputNumber, Modal, Popconfirm, Select, Space,
+    Table, Tag, Typography, message,
 } from 'antd';
 import { DeleteOutlined, ReloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -9,7 +9,7 @@ import dayjs from 'dayjs';
 import api from '../api.js';
 import {
     deletePrintAssignment, getAdminPrintJobs, getPrintAssignments,
-    getPrintDevices, retryPrintJob, savePrintAssignment,
+    getPrintDevices, resolveEmexPrintJob, retryPrintJob, savePrintAssignment,
 } from '../api/printJobs';
 
 const { Title, Text } = Typography;
@@ -29,6 +29,8 @@ const PrinterSettingsPage = () => {
     const [users, setUsers] = useState([]);
     const [busy, setBusy] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [emexJob, setEmexJob] = useState(null);
+    const [emexDocument, setEmexDocument] = useState(null);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -71,6 +73,19 @@ const PrinterSettingsPage = () => {
             await load();
         } catch (error) {
             message.error(error?.response?.data?.detail || 'Не удалось снять доступ');
+        }
+    };
+    const resolveEmex = async (documentId) => {
+        try {
+            await resolveEmexPrintJob(emexJob.id, documentId);
+            message.success(documentId
+                ? 'Продолжаем печать по найденному документу Emex'
+                : 'Документ будет создан в Emex заново');
+            setEmexJob(null);
+            setEmexDocument(null);
+            await load();
+        } catch (error) {
+            message.error(error?.response?.data?.detail || 'Не удалось сохранить результат сверки');
         }
     };
     const retry = async (id) => {
@@ -169,6 +184,9 @@ const PrinterSettingsPage = () => {
                         {STATUS_LABELS[row.status] || row.status}</Tag> },
                     { title: 'Ошибка', dataIndex: 'error', render: (value) =>
                         <Text type="danger">{value || ''}</Text> },
+                    { title: '', render: (_, row) => row.status === 'emex_unknown'
+                        ? <Button size="small" onClick={() => setEmexJob(row)}>Сверить с Emex</Button>
+                        : null },
                     { title: '', render: (_, row) => ['error', 'claimed'].includes(row.status)
                         ? <Popconfirm title="Убедитесь, что прежняя печать не прошла. Повторить?"
                             onConfirm={() => retry(row.id)}>
@@ -176,6 +194,28 @@ const PrinterSettingsPage = () => {
                         </Popconfirm> : null },
                 ]} />
         </Card>
+        <Modal open={Boolean(emexJob)} title="Сверка документа Emex" footer={null}
+            onCancel={() => { setEmexJob(null); setEmexDocument(null); }}>
+            <Space direction="vertical" style={{ width: '100%' }}>
+                <Text>
+                    Откройте личный кабинет Emex и найдите документ по этой реализации
+                    ({emexJob?.title}). Ответ о создании потерялся, поэтому система не
+                    повторяет его сама, чтобы не завести второй документ.
+                </Text>
+                <Space>
+                    <InputNumber min={1} value={emexDocument} onChange={setEmexDocument}
+                        placeholder="Номер документа Emex" style={{ width: 220 }} />
+                    <Button type="primary" disabled={!emexDocument}
+                        onClick={() => resolveEmex(emexDocument)}>
+                        Документ найден, продолжить
+                    </Button>
+                </Space>
+                <Popconfirm title="В Emex точно нет документа по этой реализации?"
+                    onConfirm={() => resolveEmex(null)}>
+                    <Button danger>Документа в Emex нет, создать заново</Button>
+                </Popconfirm>
+            </Space>
+        </Modal>
     </div>;
 };
 
