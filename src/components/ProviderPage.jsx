@@ -103,6 +103,30 @@ const providerPriceTypeOptions = [
 
 const deriveVatPayerFromPriceType = (typePrice) => typePrice === "Wholesale";
 
+// Ставки НДС поставщика: 0 — работает без НДС. Остальные ставки задаются
+// явно, поэтому признак плательщика НДС выводится из выбранной ставки.
+const PROVIDER_VAT_RATE_OPTIONS = [
+    { value: 0, label: "Без НДС" },
+    { value: 5, label: "5%" },
+    { value: 7, label: "7%" },
+    { value: 10, label: "10%" },
+    { value: 22, label: "22%" },
+];
+
+const normalizeProviderVatRate = (value, typePrice) => {
+    if (value === null || value === undefined || value === "") {
+        return deriveVatPayerFromPriceType(typePrice) ? 22 : 0;
+    }
+    const rate = Number(value);
+    return Number.isFinite(rate) ? rate : 0;
+};
+
+const providerVatRateOptions = (current) =>
+    current !== null && current !== undefined &&
+    !PROVIDER_VAT_RATE_OPTIONS.some((option) => option.value === Number(current))
+        ? [...PROVIDER_VAT_RATE_OPTIONS, { value: Number(current), label: `${Number(current)}%` }]
+        : PROVIDER_VAT_RATE_OPTIONS;
+
 // Доля округлённых остатков, выше которой это уже не дробные остатки
 // поставщика, а перепутанные колонки цены и количества. Совпадает с
 // порогом на бэкенде (QUANTITY_ROUNDED_SHARE_LIMIT).
@@ -311,6 +335,7 @@ const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
     const [excludeUploading, setExcludeUploading] = useState(false);
 
     const [providerForm] = Form.useForm();
+    const watchedVatRate = Form.useWatch("vat_rate", providerForm);
     // Основной договор из списка договоров дублируем в поля формы, иначе
     // сохранение карточки затрёт его старыми значениями.
     const syncMainContractToForm = useCallback((contract) => {
@@ -590,6 +615,7 @@ const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
                 type_prices: "Wholesale",
                 default_delivery_method: "Delivered",
                 is_own_price: false,
+                vat_rate: 22,
                 is_vat_payer: true,
                 autopurchase_blocked: false,
                 autopurchase_block_reason: "",
@@ -637,7 +663,10 @@ const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
                     company_type: data.provider.company_type,
                     phone: data.provider.phone,
                     additional_phone: data.provider.additional_phone,
-                    vat_rate: data.provider.vat_rate,
+                    vat_rate: normalizeProviderVatRate(
+                        data.provider.vat_rate,
+                        data.provider.type_prices
+                    ),
                     bank_bik: data.provider.bank_bik,
                     bank_name: data.provider.bank_name,
                     bank_city: data.provider.bank_city,
@@ -649,9 +678,11 @@ const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
                     comment: data.provider.comment,
                     is_virtual: data.provider.is_virtual,
                     is_own_price: data.provider.is_own_price,
-                    is_vat_payer: deriveVatPayerFromPriceType(
-                        data.provider.type_prices
-                    ),
+                    is_vat_payer:
+                        normalizeProviderVatRate(
+                            data.provider.vat_rate,
+                            data.provider.type_prices
+                        ) > 0,
                     autopurchase_blocked: data.provider.autopurchase_blocked || false,
                     autopurchase_block_reason:
                         data.provider.autopurchase_block_reason || "",
@@ -809,9 +840,14 @@ const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
             message.error('Укажите время индивидуальной отправки по Москве');
             return;
         }
+        const providerVatRate = normalizeProviderVatRate(
+            values.vat_rate,
+            values.type_prices
+        );
         const normalizedValues = {
             ...values,
-            is_vat_payer: deriveVatPayerFromPriceType(values.type_prices),
+            vat_rate: providerVatRate,
+            is_vat_payer: providerVatRate > 0,
         };
         if (user?.role !== "admin") {
             delete normalizedValues.inventory_policy;
@@ -3026,10 +3062,17 @@ const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
                             options={providerPriceTypeOptions}
                             placeholder="Выберите тип цен"
                             onChange={(value) => {
+                                // Опт по умолчанию с НДС 22%, остальные типы цен
+                                // без НДС; явно выбранную ставку не трогаем.
+                                const currentRate = Number(
+                                    providerForm.getFieldValue("vat_rate") || 0
+                                );
+                                const nextRate = deriveVatPayerFromPriceType(value)
+                                    ? (currentRate > 0 ? currentRate : 22)
+                                    : 0;
                                 providerForm.setFieldsValue({
-                                    is_vat_payer: deriveVatPayerFromPriceType(
-                                        value
-                                    ),
+                                    vat_rate: nextRate,
+                                    is_vat_payer: nextRate > 0,
                                 });
                             }}
                         />
@@ -3165,7 +3208,7 @@ const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
                         name="is_vat_payer"
                         label="Плательщик НДС"
                         valuePropName="checked"
-                        extra="Заполняется автоматически по типу цены поставщика."
+                        extra="Заполняется автоматически по выбранной ставке НДС."
                     >
                         <Switch disabled />
                     </Form.Item>
@@ -3290,8 +3333,20 @@ const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
                         >
                             <Input maxLength={64} />
                         </Form.Item>
-                        <Form.Item name="vat_rate" label="Ставка НДС, %" style={{ minWidth: 180 }}>
-                            <InputNumber min={0} max={100} precision={3} style={{ width: "100%" }} />
+                        <Form.Item
+                            name="vat_rate"
+                            label="НДС поставщика"
+                            style={{ minWidth: 180 }}
+                            extra="Ставка, по которой поставщик продаёт нам."
+                        >
+                            <Select
+                                options={providerVatRateOptions(watchedVatRate)}
+                                onChange={(value) =>
+                                    providerForm.setFieldsValue({
+                                        is_vat_payer: Number(value) > 0,
+                                    })
+                                }
+                            />
                         </Form.Item>
                         <Form.Item
                             name="credit_limit"

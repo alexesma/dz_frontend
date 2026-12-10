@@ -808,6 +808,42 @@ const safeJsonParse = (value, fallback) => {
     }
 };
 
+// Доставка по умолчанию и расчёт НДС закупки. Без НДС у поставщика мы
+// доплачиваем 30% от цены закупки, у плательщика НДС 22% — 0, при пониженной
+// ставке доплата равна разнице до 22%.
+const DEFAULT_DELIVERY_COST = 200;
+const DELIVERY_COST_STORAGE_KEY = 'autopart_offers_delivery_cost';
+const FULL_VAT_RATE = 22;
+const NO_VAT_SURCHARGE_PERCENT = 30;
+
+const vatSurchargePercent = (providerVatRate) => {
+    const rate = Number(providerVatRate) || 0;
+    if (rate <= 0) {
+        return NO_VAT_SURCHARGE_PERCENT;
+    }
+    if (rate >= FULL_VAT_RATE) {
+        return 0;
+    }
+    return FULL_VAT_RATE - rate;
+};
+
+const calcPurchaseCosts = (record, deliveryCost) => {
+    const price = Number(record?.price);
+    if (record?.is_own_price || !Number.isFinite(price)) {
+        return null;
+    }
+    const delivery = Number(deliveryCost) || 0;
+    const percent = vatSurchargePercent(record?.provider_vat_rate);
+    const vat = (price * percent) / 100;
+    return { delivery, vat, percent, total: price + delivery + vat };
+};
+
+const formatMoney = (value) =>
+    Number(value).toLocaleString('ru-RU', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    });
+
 const safeStorageGet = (key) => {
     try {
         return window.localStorage.getItem(key);
@@ -997,6 +1033,12 @@ const AutopartOffers = () => {
     const [customerOptions, setCustomerOptions] = useState([]);
     const [customersLoading, setCustomersLoading] = useState(false);
     const [selectedCustomerId, setSelectedCustomerId] = useState(null);
+    const [deliveryCost, setDeliveryCost] = useState(() => {
+        const stored = Number(safeStorageGet(DELIVERY_COST_STORAGE_KEY));
+        return Number.isFinite(stored) && stored >= 0 && safeStorageGet(DELIVERY_COST_STORAGE_KEY) !== null
+            ? stored
+            : DEFAULT_DELIVERY_COST;
+    });
     const [localFilters, setLocalFilters] = useState({
         brand: '',
         provider: '',
@@ -4388,7 +4430,7 @@ const AutopartOffers = () => {
             title: 'OEM',
             dataIndex: 'oem_number',
             key: 'oem_number',
-            width: 150,
+            width: 130,
             render: (value, record) => (
                 <span style={{ whiteSpace: 'nowrap' }}>
                     <TurnoverTooltip autopartId={record.autopart_id} label={value}>
@@ -4407,7 +4449,7 @@ const AutopartOffers = () => {
             title: 'Бренд',
             dataIndex: 'brand_name',
             key: 'brand_name',
-            width: 88,
+            width: 76,
             ellipsis: true,
         },
         {
@@ -4415,12 +4457,12 @@ const AutopartOffers = () => {
             dataIndex: 'name',
             key: 'name',
             ellipsis: true,
-            width: 180,
+            width: 110,
         },
         {
             title: 'Источник',
             key: 'source',
-            width: 170,
+            width: 120,
             ellipsis: true,
             render: (_, record) => (
                 <div className="autopart-offers-source-cell">
@@ -4436,7 +4478,7 @@ const AutopartOffers = () => {
             title: 'Цена',
             dataIndex: 'price',
             key: 'price',
-            width: 82,
+            width: 78,
             sorter: (a, b) => {
                 const aPrice = Number(a.price ?? Number.POSITIVE_INFINITY);
                 const bPrice = Number(b.price ?? Number.POSITIVE_INFINITY);
@@ -4449,10 +4491,53 @@ const AutopartOffers = () => {
                 }),
         },
         {
+            title: 'Дост.',
+            key: 'purchase_delivery',
+            width: 56,
+            render: (_, record) => {
+                const costs = calcPurchaseCosts(record, deliveryCost);
+                return costs ? formatMoney(costs.delivery) : '—';
+            },
+        },
+        {
+            title: 'НДС',
+            key: 'purchase_vat',
+            width: 62,
+            render: (_, record) => {
+                const costs = calcPurchaseCosts(record, deliveryCost);
+                if (!costs) {
+                    return '—';
+                }
+                return (
+                    <Tooltip title={`${costs.percent}% от цены закупки`}>
+                        <span>{formatMoney(costs.vat)}</span>
+                    </Tooltip>
+                );
+            },
+        },
+        {
+            title: 'Итого',
+            key: 'purchase_total',
+            width: 80,
+            sorter: (a, b) => {
+                const aTotal = calcPurchaseCosts(a, deliveryCost)?.total ?? Number.POSITIVE_INFINITY;
+                const bTotal = calcPurchaseCosts(b, deliveryCost)?.total ?? Number.POSITIVE_INFINITY;
+                return aTotal - bTotal;
+            },
+            render: (_, record) => {
+                const costs = calcPurchaseCosts(record, deliveryCost);
+                return costs ? (
+                    <Tooltip title="Цена закупки + доставка + НДС">
+                        <strong>{formatMoney(costs.total)}</strong>
+                    </Tooltip>
+                ) : '—';
+            },
+        },
+        {
             title: 'Кол-во',
             dataIndex: 'quantity',
             key: 'quantity',
-            width: 62,
+            width: 56,
             sorter: (a, b) => {
                 const aQty = Number(a.quantity ?? Number.NEGATIVE_INFINITY);
                 const bQty = Number(b.quantity ?? Number.NEGATIVE_INFINITY);
@@ -4472,7 +4557,7 @@ const AutopartOffers = () => {
         {
             title: 'Срок',
             key: 'delivery',
-            width: 72,
+            width: 62,
             sorter: (a, b) => {
                 const aVal = Number(a.min_delivery_day ?? a.max_delivery_day ?? Number.POSITIVE_INFINITY);
                 const bVal = Number(b.min_delivery_day ?? b.max_delivery_day ?? Number.POSITIVE_INFINITY);
@@ -4491,7 +4576,7 @@ const AutopartOffers = () => {
             title: 'Обновлён',
             dataIndex: 'pricelist_date',
             key: 'pricelist_date',
-            width: 86,
+            width: 72,
             render: (value) => formatShortDate(value),
         },
         {
@@ -5766,6 +5851,21 @@ const AutopartOffers = () => {
                     placeholder="Срок до (дней)"
                 />
                 <Button onClick={resetLocalFilters}>Сбросить фильтры</Button>
+            </Space>
+            <Space size={8} style={{ marginBottom: 12, display: 'flex' }}>
+                <span>Доставка по умолчанию, ₽:</span>
+                <InputNumber
+                    size="small"
+                    min={0}
+                    precision={2}
+                    value={deliveryCost}
+                    style={{ width: 90 }}
+                    onChange={(value) => {
+                        const next = value ?? 0;
+                        setDeliveryCost(next);
+                        safeStorageSet(DELIVERY_COST_STORAGE_KEY, String(next));
+                    }}
+                />
             </Space>
 
             <Spin spinning={loading}>
