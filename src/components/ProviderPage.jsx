@@ -106,19 +106,19 @@ const deriveVatPayerFromPriceType = (typePrice) => typePrice === "Wholesale";
 // Ставки НДС поставщика: 0 — работает без НДС. Остальные ставки задаются
 // явно, поэтому признак плательщика НДС выводится из выбранной ставки.
 const PROVIDER_VAT_RATE_OPTIONS = [
-    { value: 0, label: "Без НДС" },
     { value: 5, label: "5%" },
     { value: 7, label: "7%" },
     { value: 10, label: "10%" },
     { value: 22, label: "22%" },
 ];
 
+// Ставка нужна только для типа цены «с НДС» (НДС включён в цену).
 const normalizeProviderVatRate = (value, typePrice) => {
-    if (value === null || value === undefined || value === "") {
-        return deriveVatPayerFromPriceType(typePrice) ? 22 : 0;
+    if (!deriveVatPayerFromPriceType(typePrice)) {
+        return 0;
     }
     const rate = Number(value);
-    return Number.isFinite(rate) ? rate : 0;
+    return Number.isFinite(rate) && rate > 0 ? rate : 22;
 };
 
 const providerVatRateOptions = (current) =>
@@ -336,6 +336,7 @@ const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
 
     const [providerForm] = Form.useForm();
     const watchedVatRate = Form.useWatch("vat_rate", providerForm);
+    const watchedTypePrices = Form.useWatch("type_prices", providerForm);
     // Основной договор из списка договоров дублируем в поля формы, иначе
     // сохранение карточки затрёт его старыми значениями.
     const syncMainContractToForm = useCallback((contract) => {
@@ -2997,7 +2998,7 @@ const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
                             const failedField = String(errorFields[0].name?.[0] ?? "");
             const requisiteFields = [
                 "legal_name", "label_name", "company_type", "legal_address",
-                "postal_address", "phone", "additional_phone", "vat_rate",
+                "postal_address", "phone", "additional_phone",
                 "credit_limit", "bank_bik", "bank_name", "bank_city",
                 "bank_account", "correspondent_account",
                 "one_c_contract_name", "one_c_contract_number",
@@ -3062,14 +3063,12 @@ const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
                             options={providerPriceTypeOptions}
                             placeholder="Выберите тип цен"
                             onChange={(value) => {
-                                // Опт по умолчанию с НДС 22%, остальные типы цен
-                                // без НДС; явно выбранную ставку не трогаем.
-                                const currentRate = Number(
-                                    providerForm.getFieldValue("vat_rate") || 0
+                                // «Цена с НДС» — по умолчанию 22%, явно выбранную
+                                // ставку не трогаем; остальные типы цен без НДС.
+                                const nextRate = normalizeProviderVatRate(
+                                    providerForm.getFieldValue("vat_rate"),
+                                    value
                                 );
-                                const nextRate = deriveVatPayerFromPriceType(value)
-                                    ? (currentRate > 0 ? currentRate : 22)
-                                    : 0;
                                 providerForm.setFieldsValue({
                                     vat_rate: nextRate,
                                     is_vat_payer: nextRate > 0,
@@ -3077,6 +3076,21 @@ const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
                             }}
                         />
                     </Form.Item>
+
+                    {watchedTypePrices === "Wholesale" ? (
+                        <Form.Item
+                            name="vat_rate"
+                            label="Ставка НДС в цене"
+                            extra="НДС уже включён в цену поставщика."
+                        >
+                            <Select
+                                options={providerVatRateOptions(watchedVatRate)}
+                                onChange={() =>
+                                    providerForm.setFieldsValue({ is_vat_payer: true })
+                                }
+                            />
+                        </Form.Item>
+                    ) : null}
 
                     <Form.Item
                         name="default_delivery_method"
@@ -3208,7 +3222,7 @@ const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
                         name="is_vat_payer"
                         label="Плательщик НДС"
                         valuePropName="checked"
-                        extra="Заполняется автоматически по выбранной ставке НДС."
+                        extra="Заполняется автоматически по типу цены поставщика."
                     >
                         <Switch disabled />
                     </Form.Item>
@@ -3332,21 +3346,6 @@ const ProviderPage = ({ popupProviderId = null, onClose = null }) => {
                             style={{ minWidth: 280 }}
                         >
                             <Input maxLength={64} />
-                        </Form.Item>
-                        <Form.Item
-                            name="vat_rate"
-                            label="НДС поставщика"
-                            style={{ minWidth: 180 }}
-                            extra="Ставка, по которой поставщик продаёт нам."
-                        >
-                            <Select
-                                options={providerVatRateOptions(watchedVatRate)}
-                                onChange={(value) =>
-                                    providerForm.setFieldsValue({
-                                        is_vat_payer: Number(value) > 0,
-                                    })
-                                }
-                            />
                         </Form.Item>
                         <Form.Item
                             name="credit_limit"

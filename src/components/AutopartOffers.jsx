@@ -808,16 +808,36 @@ const safeJsonParse = (value, fallback) => {
     }
 };
 
-// Доставка по умолчанию и расчёт НДС закупки. Без НДС у поставщика мы
-// доплачиваем 30% от цены закупки, у плательщика НДС 22% — 0, при пониженной
-// ставке доплата равна разнице до 22%.
+// Доставка по умолчанию и расчёт НДС закупки. Доставка зависит от способа
+// доставки поставщика: привозят или забираем сами — 0, курьер пеший — сумма
+// из поля, курьер авто — вдвое больше. Без НДС у поставщика (и для наличных)
+// мы доплачиваем 30% от цены закупки, у плательщика НДС 22% — 0, при
+// пониженной ставке доплата равна разнице до 22%.
 const DEFAULT_DELIVERY_COST = 200;
 const DELIVERY_COST_STORAGE_KEY = 'autopart_offers_delivery_cost';
 const FULL_VAT_RATE = 22;
 const NO_VAT_SURCHARGE_PERCENT = 30;
 
-const vatSurchargePercent = (providerVatRate) => {
-    const rate = Number(providerVatRate) || 0;
+const normalizeKey = (value) =>
+    String(value ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+
+const deliveryMultiplier = (method) => {
+    switch (normalizeKey(method)) {
+        case 'courierfoot':
+            return 1;
+        case 'couriercar':
+            return 2;
+        default:
+            // Delivered, Self pickup и не заданный способ — доставки нет.
+            return 0;
+    }
+};
+
+const vatSurchargePercent = (record) => {
+    if (normalizeKey(record?.provider_type_prices) === 'cash') {
+        return NO_VAT_SURCHARGE_PERCENT;
+    }
+    const rate = Number(record?.provider_vat_rate) || 0;
     if (rate <= 0) {
         return NO_VAT_SURCHARGE_PERCENT;
     }
@@ -832,8 +852,10 @@ const calcPurchaseCosts = (record, deliveryCost) => {
     if (record?.is_own_price || !Number.isFinite(price)) {
         return null;
     }
-    const delivery = Number(deliveryCost) || 0;
-    const percent = vatSurchargePercent(record?.provider_vat_rate);
+    const delivery =
+        (Number(deliveryCost) || 0) *
+        deliveryMultiplier(record?.provider_delivery_method);
+    const percent = vatSurchargePercent(record);
     const vat = (price * percent) / 100;
     return { delivery, vat, percent, total: price + delivery + vat };
 };
@@ -5853,7 +5875,7 @@ const AutopartOffers = () => {
                 <Button onClick={resetLocalFilters}>Сбросить фильтры</Button>
             </Space>
             <Space size={8} style={{ marginBottom: 12, display: 'flex' }}>
-                <span>Доставка по умолчанию, ₽:</span>
+                <span>Доставка по умолчанию, ₽ (курьер авто ×2):</span>
                 <InputNumber
                     size="small"
                     min={0}
