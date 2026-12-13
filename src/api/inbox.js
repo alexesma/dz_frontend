@@ -20,6 +20,11 @@ import api from '../api.js';
 export const getInboxEmails = (params = {}) =>
     api.get('/inbox/emails', { params });
 
+export const getInboxLatestId = (emailAccountId) =>
+    api.get('/inbox/emails/latest-id', { params: { email_account_id: emailAccountId ?? undefined } });
+
+export const getInboxSyncStatus = () => api.get('/inbox/sync-status');
+
 /**
  * Предпросмотр вложения письма (XLS/XLSX/CSV).
  * @param {number} emailId
@@ -38,6 +43,8 @@ export const getAttachmentPreview = (emailId, attachmentIndex = 0) =>
 export const getInboxEmailDetail = (emailId) =>
     api.get(`/inbox/emails/${emailId}`);
 
+export const getInboxEmailBody = (emailId) => api.get(`/inbox/emails/${emailId}/body`);
+
 /**
  * Принудительно загрузить письма с почтового сервера.
  * @param {Object} data
@@ -45,7 +52,7 @@ export const getInboxEmailDetail = (emailId) =>
  * @param {number} data.days  1..7
  */
 export const fetchInboxEmails = (data) =>
-    api.post('/inbox/emails/fetch', data);
+    api.post('/inbox/emails/fetch-background', data);
 
 /**
  * Назначить правило письму.

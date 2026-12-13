@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     Alert,
     Badge,
@@ -20,6 +20,7 @@ import {
     Steps,
     Spin,
     Table,
+    Popover,
     Tag,
     Tooltip,
     Typography,
@@ -40,13 +41,17 @@ import {
     UserOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { Link } from 'react-router-dom';
 import { getEmailAccounts } from '../api/emailAccounts';
 import {
     forceProcessInboxEmail,
     fetchInboxEmails,
+    getInboxSyncStatus,
     getAttachmentPreview,
+    getInboxEmailBody,
     getInboxEmailDetail,
     getInboxEmails,
+    getInboxLatestId,
     getProviderConfigs,
     getSetupOptions,
     setupEmailRule,
@@ -221,12 +226,62 @@ const toCellReference = (rowIndexZeroBased, columnIndexZeroBased) => {
     return `${letters}${rowNumber}`;
 };
 
+const syncStatusLabels = {
+    never: 'Ещё не проверялся',
+    running: 'Проверяется',
+    success: 'Проверен',
+    error: 'Ошибка проверки',
+};
+
+const INBOX_ROW_STATES = {
+    error: { label: 'Ошибка обработки', icon: CloseCircleOutlined, color: '#cf1322' },
+    review: { label: 'Требует проверки', icon: InfoCircleOutlined, color: '#d46b08' },
+    processed: { label: 'Обработано', icon: CheckCircleOutlined, color: '#389e0d' },
+    queued: { label: 'Передано на обработку', icon: ClockCircleOutlined, color: '#1677ff' },
+    pending: { label: 'Ожидает обработки', icon: ClockCircleOutlined, color: '#d48806' },
+    no_rule: { label: 'Без правила', icon: QuestionCircleOutlined, color: '#8c8c8c' },
+    notification: { label: 'Уведомление', icon: InfoCircleOutlined, color: '#8c8c8c' },
+    ignored: { label: 'Пропущено по правилу', icon: InfoCircleOutlined, color: '#8c8c8c' },
+};
+
+const BODY_STATUS_LABELS = {
+    loading: 'Загружаем текст письма…',
+    unavailable: 'Не удалось получить текст из почтового ящика',
+    too_large: 'Письмо слишком большое для просмотра здесь. Откройте его в почтовом ящике.',
+    empty: 'Текст письма отсутствует',
+};
+
+const InboxProcessingResult = ({ email }) => {
+    const result = email.processing_result || {};
+    const destinations = {
+        customer_order: ['/customer-orders', 'Заказы клиентов'],
+        order_reply: ['/orders', 'Заказы поставщикам'],
+        document: ['/documents/incoming', 'Входящие документы'],
+    };
+    const destination = destinations[email.rule_type] || (
+        email.rule_type === 'price_list' && result.provider_id
+            ? [`/providers/${Number(result.provider_id)}/edit`, 'Поставщик']
+            : null
+    );
+    const label = email.inbox_status === 'queued'
+        ? {
+            price_list: 'Прайс передан на обработку',
+            customer_order: 'Письмо передано на загрузку заказа',
+            order_reply: 'Ответ передан на обработку',
+        }[email.rule_type] || 'Передано на обработку'
+        : result.reason || result.note || RULE_LABELS[email.rule_type];
+    return <Space direction="vertical" size={2}>
+        {label && <Text>{label}</Text>}
+        {destination && <Link to={destination[0]}>{destination[1]}</Link>}
+    </Space>;
+};
+
 const InboxPage = () => {
     const [accounts, setAccounts] = useState([]);
     const [selectedAccountId, setSelectedAccountId] = useState(null);
     const [days, setDays] = useState(DEFAULT_DAYS);
     const [range, setRange] = useState(null); // [dayjs, dayjs] вместо «N дней»
-    const [statusFilter, setStatusFilter] = useState('');
+    const [statusFilter, setStatusFilter] = useState('attention');
     const [statusCounts, setStatusCounts] = useState({});
     const [moreFilters, setMoreFilters] = useState(false);
     const [subjectContains, setSubjectContains] = useState('');
@@ -237,8 +292,38 @@ const InboxPage = () => {
     const [total, setTotal] = useState(0);
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+    const appliedFilters = useRef({});
+    const latestInboxId = useRef(null);
+    const listRequest = useRef(0);
+    const manualSync = useRef(null);
+    const detailRequest = useRef(0);
+    const [bodyStatus, setBodyStatus] = useState(null);
     const [loadingEmails, setLoadingEmails] = useState(false);
     const [fetchingFromServer, setFetchingFromServer] = useState(false);
+    const [mailboxStatuses, setMailboxStatuses] = useState([]);
+    const [syncStatusLoading, setSyncStatusLoading] = useState(false);
+    const [syncStatusError, setSyncStatusError] = useState(false);
+
+    const loadSyncStatus = useCallback(async () => {
+        setSyncStatusLoading(true);
+        try {
+            const { data } = await getInboxSyncStatus();
+            setMailboxStatuses(data || []);
+            if (manualSync.current) {
+                const state = data?.find((row) => row.account_id === manualSync.current.id);
+                if (state?.finished_at && Date.parse(state.finished_at) >= manualSync.current.started) {
+                    manualSync.current = null;
+                }
+            }
+            setSyncStatusError(false);
+        } catch {
+            setSyncStatusError(true);
+        } finally {
+            setSyncStatusLoading(false);
+        }
+    }, []);
+
+    useEffect(() => { void loadSyncStatus(); }, [loadSyncStatus]);
 
     // Детали письма
     const [drawerOpen, setDrawerOpen] = useState(false);
@@ -325,16 +410,16 @@ const InboxPage = () => {
 
     // Загрузка писем
     const loadEmails = useCallback(
-        async (nextPage = 1, nextSize = pageSize, overrides = {}) => {
-            if (!overrides.silent) setLoadingEmails(true);
+        async (nextPage = 1, nextSize = pageSize, { silent = false } = {}) => {
+            const request = ++listRequest.current;
+            if (!silent) setLoadingEmails(true);
             try {
-                const effectiveSubject =
-                    overrides.subjectContains ?? subjectContains;
-                const effectiveSender = overrides.senderContains ?? senderContains;
-                const effectiveCustomerId =
-                    overrides.selectedCustomerId ?? selectedCustomerId;
-                const effectiveProviderId =
-                    overrides.selectedProviderId ?? selectedProviderId;
+                const {
+                    subjectContains: effectiveSubject = '',
+                    senderContains: effectiveSender = '',
+                    selectedCustomerId: effectiveCustomerId,
+                    selectedProviderId: effectiveProviderId,
+                } = appliedFilters.current;
                 const { data } = await getInboxEmails({
                     email_account_id: selectedAccountId ?? undefined,
                     ...(range?.[0] && range?.[1]
@@ -351,25 +436,26 @@ const InboxPage = () => {
                     customer_id: effectiveCustomerId ?? undefined,
                     provider_id: effectiveProviderId ?? undefined,
                 });
+                if (request !== listRequest.current) return;
+                latestInboxId.current = data.latest_id;
                 setEmails(data.items || []);
                 setTotal(data.total || 0);
                 setStatusCounts(data.status_counts || {});
             } catch {
-                message.error('Не удалось загрузить письма');
+                if (!silent && request === listRequest.current) {
+                    message.error('Не удалось загрузить письма');
+                }
             } finally {
-                setLoadingEmails(false);
+                if (request === listRequest.current) setLoadingEmails(false);
             }
         },
+
         [
             selectedAccountId,
             days,
             range,
             statusFilter,
             pageSize,
-            subjectContains,
-            senderContains,
-            selectedCustomerId,
-            selectedProviderId,
         ]
     );
 
@@ -378,18 +464,41 @@ const InboxPage = () => {
         loadEmails(1, pageSize);
     }, [selectedAccountId, days, range, statusFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Новые письма появляются сами: тихое обновление раз в минуту,
-    // пока вкладка видна и ничего не открыто.
     useEffect(() => {
-        const timer = setInterval(() => {
-            if (document.visibilityState !== 'visible') return;
-            if (drawerOpen || ruleModalOpen || page !== 1) return;
-            loadEmails(1, pageSize, { silent: true });
-        }, 60000);
-        return () => clearInterval(timer);
-    }, [drawerOpen, ruleModalOpen, page, pageSize, loadEmails]);
+        let cancelled = false;
+        let checking = false;
+        let ticks = 0;
+        const timer = setInterval(async () => {
+            if (document.visibilityState !== 'visible' || checking) return;
+            if (manualSync.current && Date.now() - manualSync.current.started < 10 * 60_000) {
+                void loadSyncStatus();
+            }
+            if (drawerOpen || ruleModalOpen || page !== 1 || loadingEmails) return;
+            checking = true;
+            try {
+                const { data } = await getInboxLatestId(selectedAccountId);
+                if (cancelled) return;
+                ticks += 1;
+                // Refresh occasionally to pick up rule changes made by another operator.
+                if (data.latest_id !== latestInboxId.current || ticks >= 5) {
+                    ticks = 0;
+                    await loadEmails(1, pageSize, { silent: true });
+                }
+            } catch {
+                // A failed passive poll should not interrupt the operator.
+            } finally {
+                checking = false;
+            }
+        }, 60_000);
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+        };
+    }, [drawerOpen, ruleModalOpen, page, pageSize, selectedAccountId,
+        loadEmails, loadSyncStatus, loadingEmails]);
 
     const handleApplySearchFilters = () => {
+        appliedFilters.current = { subjectContains, senderContains, selectedCustomerId, selectedProviderId };
         setPage(1);
         loadEmails(1, pageSize);
     };
@@ -400,12 +509,8 @@ const InboxPage = () => {
         setSelectedCustomerId(null);
         setSelectedProviderId(null);
         setPage(1);
-        loadEmails(1, pageSize, {
-            subjectContains: '',
-            senderContains: '',
-            selectedCustomerId: null,
-            selectedProviderId: null,
-        });
+        appliedFilters.current = {};
+        loadEmails(1, pageSize);
     };
 
     const loadCustomerSetupConfigs = async (customerId) => {
@@ -624,38 +729,45 @@ const InboxPage = () => {
 
     // Принудительная загрузка с сервера
     const handleFetchFromServer = async () => {
+        if (selectedAccountId == null) return;
         setFetchingFromServer(true);
         try {
-            const { data } = await fetchInboxEmails({
-                email_account_id: selectedAccountId ?? null,
-                days: Math.min(days, 7), // с почтового сервера — не глубже недели
-            });
-            message.success(
-                `Загружено: ${data.fetched} писем, ` +
-                `сохранено: ${data.stored}, ` +
-                `авто-обработано: ${data.auto_processed}`
-            );
-            setPage(1);
-            await loadEmails(1, pageSize);
+            await fetchInboxEmails({ email_account_id: selectedAccountId, days: Math.min(days, 7) });
+            manualSync.current = { id: selectedAccountId, started: Date.now() - 3_000 };
+            message.info('Запрос принят. Результат появится в статусе синхронизации.');
+            void loadSyncStatus();
         } catch {
-            message.error('Ошибка загрузки писем с сервера');
+            message.error('Не удалось запустить проверку ящика');
         } finally {
             setFetchingFromServer(false);
         }
     };
 
-    // Открыть детали письма
     const handleOpenDetail = async (emailId) => {
+        const request = ++detailRequest.current;
         setDrawerOpen(true);
         setSelectedEmail(null);
+        setBodyStatus(null);
         setLoadingDetail(true);
         try {
             const { data } = await getInboxEmailDetail(emailId);
+            if (request !== detailRequest.current) return;
             setSelectedEmail(data);
-        } catch {
-            message.error('Не удалось загрузить детали письма');
-        } finally {
+            if (data.body_full) return;
             setLoadingDetail(false);
+            setBodyStatus('loading');
+            try {
+                const { data: body } = await getInboxEmailBody(emailId);
+                if (request !== detailRequest.current) return;
+                if (body.text) setSelectedEmail((current) => ({ ...current, body_full: body.text }));
+                setBodyStatus(body.status);
+            } catch {
+                if (request === detailRequest.current) setBodyStatus('unavailable');
+            }
+        } catch {
+            if (request === detailRequest.current) message.error('Не удалось загрузить детали письма');
+        } finally {
+            if (request === detailRequest.current) setLoadingDetail(false);
         }
     };
 
@@ -1032,32 +1144,12 @@ const InboxPage = () => {
             width: 44,
             align: 'center',
             render: (_, record) => {
-                if (record.processing_error) {
-                    return (
-                        <Tooltip title={`Ошибка: ${record.processing_error}`}>
-                            <CloseCircleOutlined style={{ color: '#cf1322', fontSize: 16 }} />
-                        </Tooltip>
-                    );
-                }
-                if (record.processed) {
-                    return (
-                        <Tooltip title="Обработано">
-                            <CheckCircleOutlined style={{ color: '#52c41a', fontSize: 16 }} />
-                        </Tooltip>
-                    );
-                }
-                if (record.rule_type) {
-                    return (
-                        <Tooltip title="Правило назначено, ожидает обработки">
-                            <ClockCircleOutlined style={{ color: '#faad14', fontSize: 16 }} />
-                        </Tooltip>
-                    );
-                }
-                return (
-                    <Tooltip title="Без правила">
-                        <QuestionCircleOutlined style={{ color: '#bfbfbf', fontSize: 16 }} />
-                    </Tooltip>
-                );
+                const state = INBOX_ROW_STATES[record.inbox_status];
+                if (!state) return null;
+                const Icon = state.icon;
+                return <Tooltip title={record.processing_error || state.label}>
+                    <Icon style={{ color: state.color, fontSize: 16 }} />
+                </Tooltip>;
             },
         },
         {
@@ -1192,6 +1284,35 @@ const InboxPage = () => {
             label: `${a.name} (${a.email})`,
         })),
     ];
+    const shownMailboxStatuses = selectedAccountId == null
+        ? mailboxStatuses
+        : mailboxStatuses.filter((item) => item.account_id === selectedAccountId);
+    const mailboxHasError = shownMailboxStatuses.some((item) => item.outcome === 'error');
+    const syncStatusContent = (
+        <div style={{ maxWidth: 420, maxHeight: 420, overflow: 'auto' }}>
+            {syncStatusError && <Text type="danger">Статус проверки недоступен</Text>}
+            {syncStatusLoading && <Spin size="small" />}
+            {!syncStatusLoading && !syncStatusError && !shownMailboxStatuses.length && (
+                <Text type="secondary">Нет данных для выбранного ящика</Text>
+            )}
+            {shownMailboxStatuses.map((item) => (
+                <div key={item.account_id} style={{ marginBottom: 8 }}>
+                    <Space wrap size={4}>
+                        <Text strong>{item.name}</Text>
+                        <Tag color={item.outcome === 'error' ? 'red' : item.outcome === 'running' ? 'blue' : undefined}>
+                            {syncStatusLabels[item.outcome]}
+                        </Tag>
+                    </Space>
+                    <div><Text type="secondary">
+                        Последняя успешная проверка: {item.last_success_at ? formatMoscow(item.last_success_at) : '—'}
+                        {' · '}{item.automatic ? 'Общий сбор' : 'Отдельный сбор прайсов'}
+                    </Text></div>
+                    {item.outcome === 'success' && <div>Сохранено писем: {item.stored_count}</div>}
+                    {item.error && <div><Text type="danger">{item.error}</Text></div>}
+                </div>
+            ))}
+        </div>
+    );
     const providerFilterOptions = setupOptions.providers.map((p) => ({
         value: p.id,
         label: p.email ? `${p.name} (${p.email})` : p.name,
@@ -1259,10 +1380,19 @@ const InboxPage = () => {
                     <Button type="link" onClick={() => setMoreFilters((v) => !v)}>
                         {moreFilters ? 'Меньше' : 'Клиент / поставщик'}
                     </Button>
-                    <Tooltip title="Забрать новые письма с почтовых серверов (не глубже 7 дней)">
+                    <Popover title="Синхронизация ящиков" content={syncStatusContent}
+                        trigger="click" onOpenChange={(open) => { if (open) void loadSyncStatus(); }}>
+                        <Button danger={mailboxHasError}>
+                            {mailboxHasError ? 'Есть ошибки синхронизации' : 'Статус синхронизации'}
+                        </Button>
+                    </Popover>
+                    <Tooltip title={selectedAccountId == null
+                        ? 'Выберите один ящик для ручной проверки'
+                        : 'Проверить выбранный почтовый ящик в фоне'}>
                         <Button
                             icon={<ReloadOutlined />}
                             loading={fetchingFromServer}
+                            disabled={selectedAccountId == null || shownMailboxStatuses.some((row) => row.outcome === 'running')}
                             onClick={handleFetchFromServer}
                             style={{ marginLeft: 'auto' }}
                         >
@@ -1309,8 +1439,9 @@ const InboxPage = () => {
                             onChange={setStatusFilter}
                             options={[
                                 { value: '', label: `Все ${Object.values(statusCounts).reduce((a, b) => a + b, 0)}` },
-                                { value: 'no_rule', label: `Без правила ${statusCounts.no_rule || 0}` },
-                                { value: 'pending', label: `Ждут обработки ${statusCounts.pending || 0}` },
+                                { value: 'attention', label: `Требуют внимания ${(statusCounts.no_rule || 0) + (statusCounts.error || 0) + (statusCounts.review || 0)}` },
+                                { value: 'notification', label: `Уведомления ${statusCounts.notification || 0}` },
+                                { value: 'queued', label: `Переданы ${statusCounts.queued || 0}` },
                                 { value: 'error', label: `Ошибки ${statusCounts.error || 0}` },
                                 { value: 'processed', label: `Обработаны ${statusCounts.processed || 0}` },
                             ]}
@@ -1351,7 +1482,10 @@ const InboxPage = () => {
             <Drawer
                 title="Детали письма"
                 open={drawerOpen}
-                onClose={() => setDrawerOpen(false)}
+                onClose={() => {
+                    detailRequest.current += 1;
+                    setDrawerOpen(false);
+                }}
                 width={580}
                 extra={
                     selectedEmail && !selectedEmail.rule_type && (
@@ -1421,21 +1555,14 @@ const InboxPage = () => {
                             </div>
                         )}
 
-                        {selectedEmail.processing_result && (
+                        {(selectedEmail.processing_result || selectedEmail.related_order_id) && (
                             <div>
                                 <Text type="secondary">Результат обработки</Text>
-                                <pre
-                                    style={{
-                                        background: '#f5f5f5',
-                                        padding: 12,
-                                        borderRadius: 6,
-                                        fontSize: 12,
-                                        overflow: 'auto',
-                                        maxHeight: 200,
-                                    }}
-                                >
-                                    {JSON.stringify(selectedEmail.processing_result, null, 2)}
-                                </pre>
+                                <div>{selectedEmail.related_order_id ? (
+                                    <Link to={`/customer-orders/${selectedEmail.related_order_id}`}>
+                                        Заказ №{selectedEmail.related_order_number || selectedEmail.related_order_id}
+                                    </Link>
+                                ) : <InboxProcessingResult email={selectedEmail} />}</div>
                             </div>
                         )}
 
@@ -1465,7 +1592,9 @@ const InboxPage = () => {
                             >
                                 {selectedEmail.body_full ||
                                     selectedEmail.body_preview ||
-                                    <Text type="secondary">(пусто)</Text>}
+                                    <Text type="secondary">
+                                        {BODY_STATUS_LABELS[bodyStatus] || 'Текст письма отсутствует'}
+                                    </Text>}
                             </div>
                         </div>
                     </Space>
