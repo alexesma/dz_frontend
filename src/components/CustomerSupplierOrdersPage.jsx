@@ -34,6 +34,7 @@ const ATTENTION_SECTIONS = [
     ['supplier_orders_failed', 'Заказы поставщикам с ошибкой отправки', 'error'],
     ['supplier_orders_unsent', 'Заказы поставщикам не ушли больше суток', 'warning'],
     ['supplier_orders_no_response', 'Поставщик не ответил больше суток', 'warning'],
+    ['supplier_price_changed', 'Поставщик ответил другой ценой (более 2%)', 'warning'],
     ['customer_replies_failed', 'Ответ клиенту не отправлен', 'error'],
     ['providers_on_stub', 'Поставщики, которым заказы идут на заглушку', 'info'],
 ];
@@ -41,6 +42,11 @@ const ATTENTION_SECTIONS = [
 const attentionLine = (key, item) => {
     if (key === 'providers_on_stub') {
         return `${item.provider_name}: заказов за 14 дней — ${item.orders}`;
+    }
+    if (key === 'supplier_price_changed') {
+        const loss = item.above_customer_price ? ' — выше цены клиента!' : '';
+        return `№${item.supplier_order_id} ${item.provider_name} ${item.oem}: `
+            + `${item.ordered_price} → ${item.response_price} (${item.change_pct}%)${loss}`;
     }
     if (key === 'customer_replies_failed') {
         return `Заказ клиента ${item.order_number || item.id}${item.error ? ` — ${item.error}` : ''}`;
