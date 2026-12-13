@@ -158,6 +158,8 @@ export const updateSupplierOrderItem = (orderId, itemId, payload) =>
 export const deleteSupplierOrderItem = (orderId, itemId) =>
     api.delete(`/customer-orders/supplier/${orderId}/items/${itemId}`);
 
+export const getOrderAttention = () => api.get('/customer-orders/supplier/attention');
+
 export const getSupplierOrders = (params) =>
     api.get('/customer-orders/supplier/list', { params });
 

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+    Alert,
     Button,
     Card,
     DatePicker,
@@ -17,6 +18,7 @@ import dayjs from 'dayjs';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     createManualSupplierOrder,
+    getOrderAttention,
     getSupplierOrders,
     sendSupplierOrders,
     sendScheduledSupplierOrders,
@@ -27,6 +29,61 @@ import './CustomerSupplierOrdersPage.css';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
+
+const ATTENTION_SECTIONS = [
+    ['supplier_orders_failed', 'Заказы поставщикам с ошибкой отправки', 'error'],
+    ['supplier_orders_unsent', 'Заказы поставщикам не ушли больше суток', 'warning'],
+    ['supplier_orders_no_response', 'Поставщик не ответил больше суток', 'warning'],
+    ['customer_replies_failed', 'Ответ клиенту не отправлен', 'error'],
+    ['providers_on_stub', 'Поставщики, которым заказы идут на заглушку', 'info'],
+];
+
+const attentionLine = (key, item) => {
+    if (key === 'providers_on_stub') {
+        return `${item.provider_name}: заказов за 14 дней — ${item.orders}`;
+    }
+    if (key === 'customer_replies_failed') {
+        return `Заказ клиента ${item.order_number || item.id}${item.error ? ` — ${item.error}` : ''}`;
+    }
+    const age = item.age_hours != null ? `, ${item.age_hours} ч` : '';
+    return `№${item.id} ${item.provider_name}${age}${item.error ? ` — ${item.error}` : ''}`;
+};
+
+const OrderAttentionBlock = () => {
+    const [data, setData] = useState(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        getOrderAttention()
+            .then((response) => { if (!cancelled) setData(response.data); })
+            .catch(() => { if (!cancelled) setData(null); });
+        return () => { cancelled = true; };
+    }, []);
+
+    if (!data) return null;
+    const sections = ATTENTION_SECTIONS.filter(([key]) => (data[key]?.count || 0) > 0);
+    if (!sections.length) return null;
+    return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
+            {sections.map(([key, title, type]) => (
+                <Alert
+                    key={key}
+                    type={type}
+                    showIcon
+                    message={`${title}: ${data[key].count}`}
+                    description={(
+                        <div>
+                            {data[key].items.slice(0, 5).map((item, index) => (
+                                <div key={`${key}-${index}`}>{attentionLine(key, item)}</div>
+                            ))}
+                            {data[key].count > 5 && <Text type="secondary">и ещё {data[key].count - 5}</Text>}
+                        </div>
+                    )}
+                />
+            ))}
+        </div>
+    );
+};
 
 const DEFAULT_FILTERS = {
     providerId: null,
@@ -533,6 +590,7 @@ const CustomerSupplierOrdersPage = () => {
                 индивидуальное — в карточке поставщика; индивидуальное имеет приоритет.
                 Отказ учитывается только после явного ответа или отметки менеджера.
             </Text>
+            <OrderAttentionBlock />
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
                 <Select
                     allowClear
