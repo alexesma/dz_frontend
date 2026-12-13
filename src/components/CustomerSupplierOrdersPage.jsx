@@ -292,6 +292,9 @@ const CustomerSupplierOrdersPage = () => {
                 return (
                     <div className="supplier-orders-cell">
                         <Text>{age}</Text>
+                        {record.sent_to_stub && (
+                            <Text type="warning">Ушёл на заглушку, поставщик не видел</Text>
+                        )}
                         {record.last_send_error ? (
                             <Text type="danger" ellipsis={{ tooltip: record.last_send_error }}>
                                 {record.last_send_error}
