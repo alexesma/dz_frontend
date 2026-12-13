@@ -79,7 +79,7 @@ const ITEM_STATUS_COLORS = {
 const RECHECKABLE_REASONS = new Set([
     'NO_OFFER', 'NO_TARGET_PRICE', 'OFFER_MATCH_DIAGNOSTIC', 'ZERO_STOCK',
     'NONPOSITIVE_OFFER', 'FILTERED_BY_SOURCE_RULE',
-    'FILTERED_BY_PRICE_CONFIG', 'PRICE_TOO_HIGH',
+    'FILTERED_BY_PRICE_CONFIG', 'PRICE_TOO_HIGH', 'MULTIPLICITY',
 ]);
 
 const displayBrand = (value) => String(value || '').trim().toUpperCase();
@@ -1187,6 +1187,9 @@ const CustomerOrderDetailPage = () => {
             key: 'reject_reason_text',
             render: (value, record) => (
                 <span style={{ overflowWrap: 'break-word' }}>
+                    {record.reject_reason_code === 'MULTIPLICITY' && (
+                        <Tag color="orange">Кратность</Tag>
+                    )}
                     {value || (
                         record.status === 'REJECTED'
                             ? 'Причина не сохранена или заказ обработан до обновления.'
