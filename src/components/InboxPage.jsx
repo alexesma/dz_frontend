@@ -1305,7 +1305,7 @@ const InboxPage = () => {
                     </Space>
                     <div><Text type="secondary">
                         Последняя успешная проверка: {item.last_success_at ? formatMoscow(item.last_success_at) : '—'}
-                        {' · '}{item.automatic ? 'Общий сбор' : 'Отдельный сбор прайсов'}
+                        {' · '}{item.priority ? 'Приоритетный сбор' : item.automatic ? 'Общий сбор' : 'Отдельный сбор прайсов'}
                     </Text></div>
                     {item.outcome === 'success' && <div>Сохранено писем: {item.stored_count}</div>}
                     {item.error && <div><Text type="danger">{item.error}</Text></div>}

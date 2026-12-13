@@ -41,6 +41,9 @@ const EmailAccountsPage = () => {
     const [form] = Form.useForm();
     const [testSendForm] = Form.useForm();
     const [selectelForm] = Form.useForm();
+    const imapHost = Form.useWatch('imap_host', form);
+    const purposes = Form.useWatch('purposes', form);
+    const inboxPriority = Form.useWatch('inbox_priority', form);
     const transport = Form.useWatch('transport', form) || 'smtp';
     const outboundTransport = Form.useWatch('outbound_transport', form)
         || transport;
@@ -98,6 +101,7 @@ const EmailAccountsPage = () => {
                 smtp_port: 465,
                 resend_timeout: 20,
                 smtp_use_ssl: true,
+                inbox_priority: false,
                 smtp_username: '',
                 smtp_via_relay: true,
                 google_refresh_token: '',
@@ -687,6 +691,13 @@ const EmailAccountsPage = () => {
                     ) : null}
                     <Form.Item name="purposes" label="Назначения">
                         <Select mode="multiple" options={purposeOptions} />
+                    </Form.Item>
+                    <Form.Item name="inbox_priority" label="Приоритетный приём заказов"
+                        valuePropName="checked"
+                        extra="Основная папка IMAP проверяется примерно каждые 5 минут с 08:00 до 19:00 МСК.">
+                        <Switch disabled={!inboxPriority && (
+                            transport === 'resend_api' || !imapHost?.trim() || !purposes?.includes('orders_in')
+                        )} />
                     </Form.Item>
                     <Form.Item name="is_active" label="Активен" valuePropName="checked" initialValue>
                         <Switch />
