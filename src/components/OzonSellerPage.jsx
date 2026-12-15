@@ -20,7 +20,7 @@ import OzonPayout from './OzonPayout';
 import OzonWarehouseDrawer, { WarehouseMile, WarehouseScheme, WarehouseStatus } from './OzonWarehouseDrawer';
 import { OzonWorkflowActions, OzonWorkflowDialog } from './OzonWorkflow';
 import {
-    autoMapOzonOffers, changeOzonStock, checkOzonAccess, clearChangedOzonPayout, getOzonFinance, getOzonLabel, getOzonLabels, getOzonPhotos, getOzonRecords, getOzonStatus, syncOzonRecords,
+    autoMapOzonOffers, changeOzonStock, checkOzonAccess, clearChangedOzonPayout, getOzonFinance, getOzonLabel, getOzonLabels, getOzonPhotos, getOzonRecords, getOzonStatus, importCurrentOzonPrices, syncOzonRecords,
 } from '../api/ozon';
 
 const PAGE_SIZE = 25;
@@ -825,6 +825,20 @@ export default function OzonSellerPage() {
                         title="Выберите до 100 товаров" onClick={() => setBulkPricesOpen(true)}>
                         Обновить цены ({selectedOffers.length})
                     </Button>}
+                    {dataset === 'products' && <Button onClick={() => Modal.confirm({
+                        title: 'Загрузить действующие цены Ozon?',
+                        content: 'Цены сохранятся в DragonZap для Ozon. Уже заполненные поля сохранят свои значения.',
+                        okText: 'Загрузить', cancelText: 'Отмена',
+                        onOk: async () => {
+                            try {
+                                const { data } = await importCurrentOzonPrices();
+                                message.success(`Загружено цен: ${data.imported}, недоступно: ${data.unavailable}`);
+                                refresh();
+                            } catch (error) {
+                                message.error(issue(error));
+                            }
+                        },
+                    })}>Загрузить цены из Ozon</Button>}
                     {['products', 'stock'].includes(dataset) && <Button onClick={() => setStockSettingsOpen(true)}>
                         Автообновление остатков
                     </Button>}

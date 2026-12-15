@@ -8,7 +8,7 @@ const statuses = {
     unchanged: ['Цена совпадает'],
     unmapped: ['Нет привязки', 'orange'],
     ambiguous: ['В прайсе несколько цен', 'orange'],
-    no_source_price: ['В прайсе нет цены', 'orange'],
+    no_source_price: ['В источнике нет цены', 'orange'],
     unavailable: ['Цена Ozon в рублях недоступна', 'orange'],
 };
 
@@ -50,7 +50,9 @@ export default function OzonBulkPrices({ offers, writesEnabled, onClose }) {
         setPending(true);
         resetPreview();
         try {
-            const { data } = await previewOzonPrices({ pricelist_id: source, offer_ids: offers });
+            const { data } = await previewOzonPrices({
+                pricelist_id: source === 'local' ? null : source, offer_ids: offers,
+            });
             setRows(data);
             setSelected(data.filter((row) => row.status === 'ready').map((row) => row.offer_id));
         } catch (failure) {
@@ -67,7 +69,9 @@ export default function OzonBulkPrices({ offers, writesEnabled, onClose }) {
             const items = rows.filter((row) => selected.includes(row.offer_id)).map(
                 ({ offer_id, current_price, new_price }) => ({ offer_id, current_price, new_price }),
             );
-            const { data } = await publishOzonPrices({ pricelist_id: source, items });
+            const { data } = await publishOzonPrices({
+                pricelist_id: source === 'local' ? null : source, items,
+            });
             setResults(Object.fromEntries(data.map((row) => [row.offer_id, row])));
         } catch (failure) {
             setError(problem(failure));
@@ -90,12 +94,12 @@ export default function OzonBulkPrices({ offers, writesEnabled, onClose }) {
             {!writesEnabled && <Alert showIcon type="info" message="Изменение цен отключено на сервере. Доступен предпросмотр." />}
             {error && <Alert showIcon type="error" message={error} />}
             <Space wrap>
-                <Select aria-label="Источник цен" placeholder="Выберите клиентский прайс" value={source}
+                <Select aria-label="Источник цен" placeholder="Выберите источник цен" value={source}
                     loading={loading} disabled={pending} showSearch optionFilterProp="label" style={{ width: 380 }}
-                    options={sources.map((row) => ({
+                    options={[{ value: 'local', label: 'Цены для Ozon в DragonZap' }, ...sources.map((row) => ({
                         value: row.id,
                         label: `${row.name} · №${row.id} · ${dayjs(row.published_at).format('DD.MM.YYYY HH:mm')}`,
-                    }))}
+                    }))]}
                     onChange={(value) => { setSource(value); resetPreview(); }} />
                 <Button disabled={!source} loading={pending} onClick={preview}>Предпросмотр ({offers.length})</Button>
             </Space>
@@ -108,7 +112,7 @@ export default function OzonBulkPrices({ offers, writesEnabled, onClose }) {
                 columns={[
                     { title: 'Артикул Ozon', dataIndex: 'offer_id' },
                     { title: 'Цена Ozon, ₽', dataIndex: 'current_price', render: (value) => value ?? '—' },
-                    { title: 'Цена из прайса, ₽', dataIndex: 'new_price', render: (value) => value ?? '—' },
+                    { title: 'Новая цена, ₽', dataIndex: 'new_price', render: (value) => value ?? '—' },
                     { title: 'Результат', render: (_, row) => {
                         const result = results?.[row.offer_id];
                         if (result?.updated) return <Tag color="green">Обновлено</Tag>;

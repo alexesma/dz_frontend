@@ -4,7 +4,7 @@ import { EditOutlined, PictureOutlined } from '@ant-design/icons';
 import { AutopartPopup } from './AutopartPopup';
 import { getAutopartDetail } from '../api/autoparts';
 import {
-    archiveOzonProduct, generateOzonBarcode, getOzonPrices, sendOzonPhotos, setOzonPrice, updateOzonContent,
+    archiveOzonProduct, generateOzonBarcode, getOzonPrices, saveLocalOzonPrice, sendOzonPhotos, setOzonPrice, updateOzonContent,
 } from '../api/ozon';
 
 const problem = (error) => typeof error.response?.data?.detail === 'string'
@@ -13,7 +13,8 @@ const problem = (error) => typeof error.response?.data?.detail === 'string'
 
 export default function OzonProductCard({ row, onClose, writesEnabled, onPhotos, onLocalSaved, onMap }) {
     const [price, setPrice] = useState(null);
-    const [newPrice, setNewPrice] = useState(null);
+    const [savedPrice, setSavedPrice] = useState(row.local_price ?? null);
+    const [newPrice, setNewPrice] = useState(row.local_price ?? null);
     const [saving, setSaving] = useState(false);
     const [actionPending, setActionPending] = useState(false);
     const [detail, setDetail] = useState(null);
@@ -72,13 +73,20 @@ export default function OzonProductCard({ row, onClose, writesEnabled, onPhotos,
         }
     }
 
-    async function savePrice() {
+    async function savePrice(publish) {
         setSaving(true);
         try {
-            await setOzonPrice({ offer_id: row.id, price: String(newPrice) });
-            message.success('Ozon принял новую цену.');
-            setPrice((current) => ({ ...current, price: String(newPrice) }));
-            setNewPrice(null);
+            if (publish) {
+                await setOzonPrice({ offer_id: row.id, price: String(savedPrice) });
+                message.success('Ozon принял новую цену.');
+                setPrice((current) => ({ ...current, price: savedPrice }));
+            } else {
+                const { data } = await saveLocalOzonPrice({ offer_id: row.id, price: String(newPrice) });
+                setSavedPrice(data.price);
+                setNewPrice(data.price);
+                onLocalSaved();
+                message.success('Цена для Ozon сохранена в DragonZap.');
+            }
         } catch (error) {
             message.error(problem(error));
         } finally {
@@ -113,12 +121,16 @@ export default function OzonProductCard({ row, onClose, writesEnabled, onPhotos,
         <Descriptions size="small" column={2} bordered title="Цена">
             <Descriptions.Item label="В Ozon">{price ? (price.price ?? '—') : <Spin size="small" />}</Descriptions.Item>
             <Descriptions.Item label="Розница DragonZap">{detail?.retail_price ?? '—'}</Descriptions.Item>
-            {writesEnabled && <Descriptions.Item label="Новая цена" span={2}>
-                <Space>
-                    <InputNumber min={1} precision={2} value={newPrice} onChange={setNewPrice} addonAfter="₽" />
-                    <Button type="primary" disabled={!newPrice} loading={saving} onClick={savePrice}>Установить в Ozon</Button>
+            <Descriptions.Item label="Цена для Ozon" span={2}>
+                <Space wrap>
+                    <InputNumber min={0.01} stringMode precision={2} value={newPrice} onChange={setNewPrice} addonAfter="₽" />
+                    <Button disabled={!newPrice || Number(newPrice) === Number(savedPrice)} loading={saving}
+                        onClick={() => savePrice(false)}>Сохранить</Button>
+                    {writesEnabled && <Button type="primary" loading={saving}
+                        disabled={!savedPrice || Number(newPrice) !== Number(savedPrice)}
+                        onClick={() => savePrice(true)}>Отправить в Ozon</Button>}
                 </Space>
-            </Descriptions.Item>}
+            </Descriptions.Item>
         </Descriptions>
         {writesEnabled && <Space style={{ marginTop: 12 }} wrap>
             {workflow && <Button disabled={actionPending} onClick={() => run(() => sendOzonPhotos(row.id), 'Фото из DragonZap отправлены в Ozon.')}>
