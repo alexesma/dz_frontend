@@ -19,6 +19,9 @@ export const syncOzonRecords = (dataset, period) =>
     api.post(`/ozon/sync/${dataset}`, period, { timeout: 180000 });
 export const getOzonFinance = (day) => api.get(`/ozon/finance/${day}`);
 export const changeOzonStock = (data) => api.post('/ozon/stock', data);
+export const getOzonStockConfig = () => api.get('/ozon/stock/config');
+export const getOzonStockSources = () => api.get('/ozon/stock/sources');
+export const setOzonStockConfig = (data) => api.put('/ozon/stock/config', data);
 
 export const autoMapOzonOffers = (data = {}) => api.post('/ozon/offers-auto-map', data);
 export const getOzonSetup = (q) => api.get('/ozon/setup', { params: { q } });
@@ -67,6 +70,9 @@ export const saveOzonLegalEntity = (data) => api.put('/ozon/legal-entity', data)
 export const getOzonPrices = (offerIds) =>
     api.get('/ozon/prices', { params: { offer_ids: offerIds }, paramsSerializer: { indexes: null } });
 export const setOzonPrice = (data) => api.post('/ozon/prices', data);
+export const getOzonPriceSources = () => api.get('/ozon/prices/sources');
+export const previewOzonPrices = (data) => api.post('/ozon/prices/preview', data, { timeout: 60000 });
+export const publishOzonPrices = (data) => api.post('/ozon/prices/publish', data, { timeout: 60000 });
 export const getOzonCancelReasons = () => api.get('/ozon/cancel-reasons');
 export const cancelOzonPosting = (number, data) =>
     api.post(`/ozon/fbs/${encodeURIComponent(number)}/cancel`, data, { timeout: 60000 });

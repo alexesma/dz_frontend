@@ -8,9 +8,11 @@ import {
     InfoCircleOutlined, PictureOutlined, PrinterOutlined, RightOutlined, SendOutlined, TruckOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import OzonBulkPrices from './OzonBulkPrices';
 import OzonKitDialog from './OzonKitDialog';
 import OzonLabelPreview from './OzonLabelPreview';
 import OzonReports from './OzonReports';
+import OzonStockSettings from './OzonStockSettings';
 import OzonLegalEntityDialog from './OzonLegalEntityDialog';
 import OzonProductCard from './OzonProductCard';
 import OzonProductCreate from './OzonProductCreate';
@@ -525,6 +527,9 @@ export default function OzonSellerPage() {
     const [creating, setCreating] = useState(false);
     const [card, setCard] = useState(null);
     const [selected, setSelected] = useState([]);
+    const [selectedOffers, setSelectedOffers] = useState([]);
+    const [bulkPricesOpen, setBulkPricesOpen] = useState(false);
+    const [stockSettingsOpen, setStockSettingsOpen] = useState(false);
     const [labels, setLabels] = useState(null);
     const [allProducts, setAllProducts] = useState(null);
     const [entityOpen, setEntityOpen] = useState(false);
@@ -672,6 +677,7 @@ export default function OzonSellerPage() {
         setSorting(null);
         setPeriod(null);
         setSelected([]);
+        setSelectedOffers([]);
         setLoading(false);
         setError('');
     }
@@ -815,6 +821,13 @@ export default function OzonSellerPage() {
                             load: () => getOzonLabels(labelNumbers),
                         })}>Этикетки выбранных ({labelNumbers.length})</Button>}
                     {dataset === 'products' && configuration.product_writes && <Button onClick={() => setCreating(true)}>Создать товар в Ozon</Button>}
+                    {dataset === 'products' && <Button disabled={!selectedOffers.length || selectedOffers.length > 100}
+                        title="Выберите до 100 товаров" onClick={() => setBulkPricesOpen(true)}>
+                        Обновить цены ({selectedOffers.length})
+                    </Button>}
+                    {['products', 'stock'].includes(dataset) && <Button onClick={() => setStockSettingsOpen(true)}>
+                        Автообновление остатков
+                    </Button>}
                     {dataset === 'products' && <Button loading={mapping} onClick={autoMap}>Сопоставить автоматически</Button>}
                     {['stock', 'carriages'].includes(dataset)
                         ? <Button onClick={refresh}>Обновить</Button>
@@ -944,6 +957,9 @@ export default function OzonSellerPage() {
                     getCheckboxProps: (row) => ({
                         disabled: loading || row.status !== 'awaiting_deliver' || Boolean(row.workflow?.split),
                     }),
+                } : dataset === 'products' ? {
+                    columnWidth: 36, preserveSelectedRowKeys: true,
+                    selectedRowKeys: selectedOffers, onChange: setSelectedOffers,
                 } : undefined}
                 pagination={{
                     current: page, total: result.total, pageSize: PAGE_SIZE,
@@ -1010,6 +1026,10 @@ export default function OzonSellerPage() {
         {workflowSelection && !['kit', 'payout-plan'].includes(workflowSelection.type) && <OzonWorkflowDialog
             selection={workflowSelection} onClose={() => setWorkflowSelection(null)} refresh={refresh} />}
         {labels && <OzonLabelPreview selection={labels} onClose={() => setLabels(null)} />}
+        {bulkPricesOpen && <OzonBulkPrices offers={selectedOffers} writesEnabled={configuration.product_writes}
+            onClose={() => setBulkPricesOpen(false)} />}
+        {stockSettingsOpen && <OzonStockSettings selectedOffers={selectedOffers}
+            onClose={() => setStockSettingsOpen(false)} />}
         {allProducts && <Modal open title="Товары отправления" width={720} footer={null} onCancel={() => setAllProducts(null)}>
             <PostingProducts products={allProducts} offers={result.offers} showAll onPhotos={openPhotos}
                 onOpen={(id) => { setAllProducts(null); openOffer(id); }} />
