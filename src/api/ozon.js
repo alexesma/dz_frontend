@@ -72,6 +72,14 @@ export const getOzonPrices = (offerIds) =>
 export const setOzonPrice = (data) => api.post('/ozon/prices', data);
 export const saveLocalOzonPrice = (data) => api.put('/ozon/prices/local', data);
 export const importCurrentOzonPrices = () => api.post('/ozon/prices/import-current', null, { timeout: 60000 });
+export const getOzonPricesExcel = () => blobErrors(
+    api.get('/ozon/prices/excel', { responseType: 'blob', timeout: 60000 }),
+);
+export const importOzonPricesExcel = (file) => {
+    const data = new FormData();
+    data.append('file', file);
+    return api.post('/ozon/prices/excel', data, { timeout: 60000 });
+};
 export const getOzonPriceSources = () => api.get('/ozon/prices/sources');
 export const previewOzonPrices = (data) => api.post('/ozon/prices/preview', data, { timeout: 60000 });
 export const publishOzonPrices = (data) => api.post('/ozon/prices/publish', data, { timeout: 60000 });

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
     Alert, Button, Card, DatePicker, Descriptions, Drawer, Form, Grid, Image, Input, InputNumber, Modal, Popover,
-    Segmented, Select, Space, Table, Tabs, Tag, Tooltip, Typography, message,
+    Segmented, Select, Space, Table, Tabs, Tag, Tooltip, Typography, Upload, message,
 } from 'antd';
 import {
     CalendarOutlined, CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, InboxOutlined,
@@ -21,6 +21,7 @@ import OzonWarehouseDrawer, { WarehouseMile, WarehouseScheme, WarehouseStatus } 
 import { OzonWorkflowActions, OzonWorkflowDialog } from './OzonWorkflow';
 import {
     autoMapOzonOffers, changeOzonStock, checkOzonAccess, clearChangedOzonPayout, getOzonFinance, getOzonLabel, getOzonLabels, getOzonPhotos, getOzonRecords, getOzonStatus, importCurrentOzonPrices, syncOzonRecords,
+    getOzonPricesExcel, importOzonPricesExcel,
 } from '../api/ozon';
 
 const PAGE_SIZE = 25;
@@ -530,6 +531,7 @@ export default function OzonSellerPage() {
     const [selectedOffers, setSelectedOffers] = useState([]);
     const [bulkPricesOpen, setBulkPricesOpen] = useState(false);
     const [stockSettingsOpen, setStockSettingsOpen] = useState(false);
+    const [excelBusy, setExcelBusy] = useState(false);
     const [labels, setLabels] = useState(null);
     const [allProducts, setAllProducts] = useState(null);
     const [entityOpen, setEntityOpen] = useState(false);
@@ -779,6 +781,37 @@ export default function OzonSellerPage() {
         rowExpandable: ({ data }) => data.count > 0,
     };
 
+    async function downloadPrices() {
+        setExcelBusy(true);
+        try {
+            const { data } = await getOzonPricesExcel();
+            const url = URL.createObjectURL(data);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'ozon-products.xlsx';
+            link.click();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (error) {
+            message.error(issue(error));
+        } finally {
+            setExcelBusy(false);
+        }
+    }
+
+    async function uploadPrices(file) {
+        setExcelBusy(true);
+        try {
+            const { data } = await importOzonPricesExcel(file);
+            message.success(`Сохранено цен Ozon: ${data.updated}, без изменений: ${data.unchanged}`);
+            refresh();
+        } catch (error) {
+            message.error(issue(error));
+        } finally {
+            setExcelBusy(false);
+        }
+        return Upload.LIST_IGNORE;
+    }
+
     return <Card
         className="ozon-seller-page"
         title="Ozon Seller"
@@ -821,6 +854,13 @@ export default function OzonSellerPage() {
                             load: () => getOzonLabels(labelNumbers),
                         })}>Этикетки выбранных ({labelNumbers.length})</Button>}
                     {dataset === 'products' && configuration.product_writes && <Button onClick={() => setCreating(true)}>Создать товар в Ozon</Button>}
+                    {dataset === 'products' && <>
+                        <Button disabled={excelBusy} onClick={downloadPrices}>Скачать Excel</Button>
+                        <Upload accept=".xlsx" showUploadList={false} disabled={excelBusy}
+                            beforeUpload={uploadPrices}>
+                            <Button disabled={excelBusy}>Загрузить цены из Excel</Button>
+                        </Upload>
+                    </>}
                     {dataset === 'products' && <Button disabled={!selectedOffers.length || selectedOffers.length > 100}
                         title="Выберите до 100 товаров" onClick={() => setBulkPricesOpen(true)}>
                         Обновить цены ({selectedOffers.length})

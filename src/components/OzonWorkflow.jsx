@@ -140,14 +140,16 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
                     'Заказ отменён, складские резервы сняты.'),
             })}
         >Снять резервы</Button>}
-        <Link to={`/customer-orders/${workflow.order_id}`}>Заказ #{workflow.order_id}</Link>
+        <Link to={`/customer-orders/${workflow.order_id}`}>Заказ DragonZap #{workflow.order_id}</Link>
         {!shipment && row.status === 'awaiting_packaging' && <>
-            <Link to={`/customer-orders/stock?customer_group=all&search=${encodeURIComponent(row.id)}`}>Комплектация</Link>
+            <Link to={`/customer-orders/stock?grouped=0&customer_group=all&search=${encodeURIComponent(row.id)}`}>Комплектация</Link>
             <Button loading={running === 'draft'} onClick={() => run(
                 'draft', () => ozonPostingAction(row.id, 'draft'), 'Создан черновик реализации.',
             )}>Создать реализацию</Button>
         </>}
         {shipment && <Link to={`/warehouse/shipments/${shipment}`}>Реализация #{shipment}</Link>}
+        {shipment && row.status === 'awaiting_packaging' && !configuration.fbs_assembly &&
+            <Tag color="gold">Подтвердите сборку в Ozon Seller</Tag>}
         {assemble && !handedOff && <Button
             loading={running === 'assemble'}
             onClick={() => Modal.confirm({

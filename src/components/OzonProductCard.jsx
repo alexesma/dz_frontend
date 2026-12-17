@@ -121,6 +121,7 @@ export default function OzonProductCard({ row, onClose, writesEnabled, onPhotos,
         <Descriptions size="small" column={2} bordered title="Цена">
             <Descriptions.Item label="В Ozon">{price ? (price.price ?? '—') : <Spin size="small" />}</Descriptions.Item>
             <Descriptions.Item label="Розница DragonZap">{detail?.retail_price ?? '—'}</Descriptions.Item>
+            <Descriptions.Item label="Оптовая цена DragonZap" span={2}>{detail?.wholesale_price ?? '—'}</Descriptions.Item>
             <Descriptions.Item label="Цена для Ozon" span={2}>
                 <Space wrap>
                     <InputNumber min={0.01} stringMode precision={2} value={newPrice} onChange={setNewPrice} addonAfter="₽" />
