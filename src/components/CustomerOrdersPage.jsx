@@ -46,6 +46,7 @@ import {
 } from '../api/customerOrders';
 import { getCustomerById, getCustomersSummary } from '../api/customers';
 import { getAllProviders } from '../api/providers';
+import { EMEX_ORDER_STATUS_LABELS } from '../utils/emexStatus';
 import PartsSoftOrderReconciliation from './PartsSoftOrderReconciliation';
 import CustomerOrderEditModal from './CustomerOrderEditModal';
 
@@ -105,6 +106,10 @@ const ORDER_STATUS_LABELS = {
     SENT: 'Отправлен',
     ERROR: 'Ошибка',
 };
+const hasUnallocatedOrder = (record) => (
+    record.status === 'NEW' && record.requested_qty > 0
+    && record.total_sum === 0 && !record.fulfillment?.ordered
+);
 const FULFILLMENT_LABELS = {
     shipped: { text: 'Отгружен', color: '#389e0d' },
     partial: { text: 'Частично', color: '#d48806' },
@@ -723,6 +728,7 @@ const CustomerOrdersPage = () => {
     );
 
     const renderExecutionSummary = (record) => {
+        if (hasUnallocatedOrder(record)) return <Text type="secondary">Не распределён</Text>;
         const rejectedPercent = record.rejected_pct === null
             || record.rejected_pct === undefined
             ? null
@@ -751,6 +757,9 @@ const CustomerOrdersPage = () => {
 
     const renderFulfillment = (record) => {
         const progress = record.fulfillment || {};
+        if (hasUnallocatedOrder(record)) {
+            return <Text type="secondary">Заказано {record.requested_qty} шт.</Text>;
+        }
         if (!progress.ordered) return <Text type="secondary">Нет позиций к отгрузке</Text>;
         const actions = record.next_actions || [];
         const [mainAction, ...otherActions] = actions;
@@ -865,6 +874,9 @@ const CustomerOrdersPage = () => {
                 return (
                     <div style={{ whiteSpace: 'nowrap', lineHeight: 1.25 }}>
                         <div>{ORDER_STATUS_LABELS[value] || value || '—'}</div>
+                        {record.emex_status && <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'normal' }}>
+                            Emex · {EMEX_ORDER_STATUS_LABELS[record.emex_status] || record.emex_status}
+                        </Text>}
                         {fulfillment ? (
                             <div style={{ fontSize: 12, color: fulfillment.color }}>
                                 {fulfillment.text}
@@ -880,11 +892,15 @@ const CustomerOrdersPage = () => {
             key: 'total_sum',
             width: '9%',
             align: 'right',
-            render: (value) => (
-                <Tooltip title={formatMoney(value)}>
-                    <span className="customer-order-money">{formatMoney(value)}</span>
-                </Tooltip>
-            ),
+            render: (value, record) => {
+                const unallocated = hasUnallocatedOrder(record);
+                const amount = formatMoney(unallocated ? record.requested_sum : value);
+                return (
+                    <Tooltip title={unallocated ? 'Сумма по входящему заказу' : amount}>
+                        <span className="customer-order-money">{amount}</span>
+                    </Tooltip>
+                );
+            },
         },
         {
             title: 'Исполнение',

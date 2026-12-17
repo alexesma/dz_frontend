@@ -4,12 +4,12 @@ import { Link } from 'react-router-dom';
 import dayjs from 'dayjs';
 import api from '../api';
 import { processManualCustomerOrder } from '../api/customerOrders';
+import { EMEX_ORDER_STATUS_LABELS } from '../utils/emexStatus';
 
 const { Text, Title } = Typography;
 const today = () => dayjs(new Date().toISOString().slice(0, 10));
 const statusLabels = {
-    new: 'Новый', confirmed: 'Подтверждён', declined: 'Отказ', invoiced: 'В инвойсе',
-    canceled: 'Отменён', delivered: 'Доставлен', sending: 'Отправляется',
+    ...EMEX_ORDER_STATUS_LABELS, sending: 'Отправляется',
     unknown: 'Проверить в Emex', rejected: 'Отклонён', applied: 'Принят',
 };
 const dateRange = { dateFrom: today().subtract(7, 'day').format('YYYY-MM-DD'), dateTo: today().format('YYYY-MM-DD') };
