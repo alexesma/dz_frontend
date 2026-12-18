@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     ArrowDownOutlined,
     ArrowUpOutlined,
@@ -64,13 +64,14 @@ const PRICELIST_HEALTH_META = {
 };
 
 const DASHBOARD_REQUEST_TIMEOUT = 120000;
-const DASHBOARD_REQUEST_CONCURRENCY = 4;
+const DASHBOARD_REQUEST_CONCURRENCY = 3;
 
 const wait = (milliseconds) => new Promise((resolve) => {
     window.setTimeout(resolve, milliseconds);
 });
 
 const isTransientLoadError = (error) => {
+    if (error?.code === 'ERR_CANCELED') return false;
     const status = Number(error?.response?.status);
     return (
         error?.code === 'ECONNABORTED'
@@ -93,7 +94,7 @@ const runDashboardRequest = async (requestFactory) => {
     }
 };
 
-const settleDashboardRequests = async (requestFactories) => {
+const settleDashboardRequests = async (requestFactories, onSettled) => {
     const results = Array(requestFactories.length);
     let nextIndex = 0;
 
@@ -109,6 +110,7 @@ const settleDashboardRequests = async (requestFactories) => {
             } catch (reason) {
                 results[index] = { status: 'rejected', reason };
             }
+            onSettled(index, results[index]);
         }
     };
 
@@ -506,221 +508,148 @@ const Dashboard = () => {
     const [providerPricelistTraces, setProviderPricelistTraces] = useState([]);
     const [selectedProviderConfigIds, setSelectedProviderConfigIds] = useState([]);
 
-    const loadData = useCallback(async () => {
-        setLoading(true);
+    const baseController = useRef(null);
+    const trendController = useRef(null);
+    const [watchLoading, setWatchLoading] = useState(false);
+    const [pendingSections, setPendingSections] = useState([]);
+    const [trendLoading, setTrendLoading] = useState(false);
+
+    const loadTrends = useCallback(async () => {
+        trendController.current?.abort();
+        const controller = new AbortController();
+        trendController.current = controller;
+        setTrendLoading(true);
+        setTrendLoadError('');
         try {
-            const requestConfig = { timeout: DASHBOARD_REQUEST_TIMEOUT };
-            const requests = await settleDashboardRequests([
-                () => getSupplierPriceTrends({
-                    days,
-                    points_limit: pointsLimit,
-                    smooth_window: smoothWindow,
-                }, requestConfig),
-                () => getOrderDynamics(
-                    { days: 14, partner_limit: 1000 },
-                    requestConfig,
-                ),
-                // 28 дней без контрагентов — только для сравнения окон 14/14
-                () => getOrderDynamics(
-                    { days: 28, partner_limit: 1 },
-                    requestConfig,
-                ),
-                () => getExecutionTraces(
-                    { trace_type: 'scheduler_job', limit: 200 },
-                    requestConfig,
-                ),
-                () => getExecutionTraces({
-                    trace_type: 'scheduler_job',
-                    status: 'error',
-                    limit: 50,
-                }, requestConfig),
-                () => getExecutionTraces(
-                    { trace_type: 'provider_pricelist', limit: 250 },
-                    requestConfig,
-                ),
-                () => getWatchItems(
-                    { page: 1, page_size: 10 },
-                    requestConfig,
-                ),
-                () => getCustomersSummary(
-                    { page: 1, page_size: 200 },
-                    requestConfig,
-                ),
-                // 60 дней: текущее окно (последние 30) + предыдущее для сравнения
-                () => getOrderMargin({ days: 60 }, requestConfig),
-                () => getInventoryControl({}, requestConfig),
-                () => getSupplierReliability({ days: 90 }, requestConfig),
-                () => getSupplierPricelistHealth(requestConfig),
-            ]);
-            const [
-                trendsResponse,
-                orderDynamicsResponse,
-                orderCompareResponse,
-                schedulerTracesResponse,
-                schedulerErrorsResponse,
-                providerTracesResponse,
-                watchResponse,
-                customersResponse,
-                orderMarginResponse,
-                inventoryResponse,
-                reliabilityResponse,
-                pricelistHealthResponse,
-            ] = requests.map((result) => (
-                result.status === 'fulfilled' ? result.value : null
-            ));
-            // Названия в том же порядке, что и запросы выше. Прежде
-            // сообщение давало только счётчик («1 разд.»), и какой именно
-            // раздел не загрузился, приходилось выяснять по журналу
-            // сервера.
-            const sectionNames = [
-                'динамика прайсов поставщиков',
-                'динамика заказов',
-                'сравнение периодов заказов',
-                'журнал заданий',
-                'ошибки заданий',
-                'журнал загрузки прайсов',
-                'отслеживаемые позиции',
-                'клиенты',
-                'маржинальность заказов',
-                'контроль запасов',
-                'надёжность поставщиков',
-                'свежесть прайсов',
-            ];
-            const failedSections = requests
-                .map((result, index) => (
-                    result.status === 'rejected' ? sectionNames[index] : null
-                ))
-                .filter(Boolean);
-            if (failedSections.length) {
-                const firstFailure = requests.find(
-                    (result) => result.status === 'rejected'
-                );
-                const reason = formatLoadError(firstFailure?.reason);
-                requests.forEach((result, index) => {
-                    if (result.status === 'rejected') {
-                        console.error(
-                            `Dashboard section failed: ${sectionNames[index]}`,
-                            result.reason,
-                        );
-                    }
-                });
-                message.warning({
-                    content: (
-                        `Не загрузилось: ${failedSections.join(', ')}. `
-                        + `Причина: ${reason}.`
-                    ),
-                    duration: 12,
-                });
+            const response = await runDashboardRequest(() => getSupplierPriceTrends({
+                days, points_limit: pointsLimit, smooth_window: smoothWindow,
+            }, { timeout: DASHBOARD_REQUEST_TIMEOUT, signal: controller.signal }));
+            if (!controller.signal.aborted) {
+                setSeries(Array.isArray(response?.data?.series) ? response.data.series : []);
             }
-            const nextSeries = Array.isArray(trendsResponse?.data?.series)
-                ? trendsResponse.data.series
-                : [];
-            const nextWatchItems = Array.isArray(watchResponse?.data?.items)
-                ? watchResponse.data.items
-                : [];
-            const nextCustomers = Array.isArray(customersResponse?.data?.items)
-                ? customersResponse.data.items
-                : [];
-            setSeries(nextSeries);
-            setPricelistHealth(pricelistHealthResponse?.data || null);
-            setTrendLoadError(
-                requests[0]?.status === 'rejected'
-                    ? (
-                        requests[0].reason?.response?.data?.detail
-                        || requests[0].reason?.message
-                        || 'Не удалось построить историю изменений'
-                    )
-                    : ''
-            );
-            setOrderDynamics(orderDynamicsResponse?.data || null);
-            setOrderCompareDaily(
-                Array.isArray(orderCompareResponse?.data?.daily)
-                    ? orderCompareResponse.data.daily
-                    : []
-            );
-            setSchedulerJobTraces(
-                Array.isArray(schedulerTracesResponse?.data)
-                    ? schedulerTracesResponse.data
-                    : []
-            );
-            setSchedulerErrorTraces(
-                Array.isArray(schedulerErrorsResponse?.data)
-                    ? schedulerErrorsResponse.data
-                    : []
-            );
-            setProviderPricelistTraces(
-                Array.isArray(providerTracesResponse?.data)
-                    ? providerTracesResponse.data
-                    : []
-            );
-            setWatchItems(nextWatchItems);
-            const savedOffers = {};
-            const savedQuantities = {};
-            nextWatchItems.forEach((item) => {
-                const offers = normalizeSiteOffers(
-                    [
-                        ...(item.last_seen_site_offers || []),
-                        ...(item.last_seen_provider_offer
-                            ? [item.last_seen_provider_offer]
-                            : []),
-                    ],
-                    item
-                );
-                savedOffers[item.id] = offers;
-                offers.forEach((offer) => {
-                    savedQuantities[`${item.id}:${offer.key}`] = offer.min_qnt;
-                });
-            });
-            setWatchOffers(savedOffers);
-            setWatchOrderQty(savedQuantities);
-            setCustomers(nextCustomers);
-            const estimatedProfitRows = Array.isArray(orderMarginResponse?.data?.rows)
-                ? orderMarginResponse.data.rows
-                : [];
-            const currentWindowStart = new Date();
-            currentWindowStart.setHours(0, 0, 0, 0);
-            currentWindowStart.setDate(currentWindowStart.getDate() - 29);
-            const isCurrentWindowRow = (row) => {
-                const parsed = new Date(row.period_start);
-                return !Number.isNaN(parsed.getTime())
-                    && parsed >= currentWindowStart;
-            };
-            const hasEstimatedCurrentRows = estimatedProfitRows.some(
-                isCurrentWindowRow
-            );
-            setProfitRows(estimatedProfitRows.filter(isCurrentWindowRow));
-            setPrevProfitRows(
-                estimatedProfitRows.filter((row) => !isCurrentWindowRow(row))
-            );
-            setProfitIsEstimated(hasEstimatedCurrentRows);
-            setInventoryControl(inventoryResponse?.data || null);
-            setSupplierReliability(
-                Array.isArray(reliabilityResponse?.data?.suppliers)
-                    ? reliabilityResponse.data.suppliers
-                    : []
-            );
-            setSelectedCustomerId((previous) => {
-                if (previous && nextCustomers.some((item) => item.id === previous)) {
-                    return previous;
-                }
-                const zzap = nextCustomers.find(
-                    (item) => String(item.name || '').trim().toLowerCase() === 'zzap'
-                ) || nextCustomers.find(
-                    (item) => String(item.name || '').toLowerCase().includes('zzap')
-                );
-                return zzap?.id ?? nextCustomers[0]?.id ?? null;
-            });
         } catch (error) {
-            const detail = error?.response?.data?.detail;
-            message.error(detail || 'Не удалось загрузить данные Dashboard');
+            if (!controller.signal.aborted) setTrendLoadError(formatLoadError(error));
         } finally {
-            setLoading(false);
+            if (!controller.signal.aborted) setTrendLoading(false);
         }
     }, [days, pointsLimit, smoothWindow]);
 
+    const loadData = useCallback(async () => {
+        baseController.current?.abort();
+        const controller = new AbortController();
+        baseController.current = controller;
+        setLoading(true);
+        setWatchLoading(true);
+        const requestConfig = { timeout: DASHBOARD_REQUEST_TIMEOUT, signal: controller.signal };
+        const items = (value) => Array.isArray(value) ? value : [];
+        const sections = [
+            ['отслеживаемые позиции', () => getWatchItems({ page: 1, page_size: 10 }, requestConfig), (data) => {
+                const nextWatchItems = items(data?.items);
+                setWatchItems(nextWatchItems);
+                const savedOffers = {};
+                const savedQuantities = {};
+                nextWatchItems.forEach((item) => {
+                    const offers = normalizeSiteOffers([
+                        ...(item.last_seen_site_offers || []),
+                        ...(item.last_seen_provider_offer ? [item.last_seen_provider_offer] : []),
+                    ], item);
+                    savedOffers[item.id] = offers;
+                    offers.forEach((offer) => {
+                        savedQuantities[`${item.id}:${offer.key}`] = offer.min_qnt;
+                    });
+                });
+                setWatchOffers(savedOffers);
+                setWatchOrderQty(savedQuantities);
+            }],
+            ['клиенты', () => getCustomersSummary({ page: 1, page_size: 200 }, requestConfig), (data) => {
+                const nextCustomers = items(data?.items);
+                setCustomers(nextCustomers);
+                setSelectedCustomerId((previous) => {
+                    if (previous && nextCustomers.some((item) => item.id === previous)) return previous;
+                    const zzap = nextCustomers.find(
+                        (item) => String(item.name || '').trim().toLowerCase() === 'zzap'
+                    ) || nextCustomers.find(
+                        (item) => String(item.name || '').toLowerCase().includes('zzap')
+                    );
+                    return zzap?.id ?? nextCustomers[0]?.id ?? null;
+                });
+            }],
+            ['динамика заказов', () => getOrderDynamics({ days: 14, partner_limit: 1000 }, requestConfig),
+                (data) => setOrderDynamics(data || null)],
+            ['свежесть прайсов', () => getSupplierPricelistHealth(requestConfig),
+                (data) => setPricelistHealth(data || null)],
+            ['сравнение периодов заказов', () => getOrderDynamics(
+                { days: 28, include_partners: false }, requestConfig,
+            ), (data) => setOrderCompareDaily(items(data?.daily))],
+            ['маржинальность заказов', () => getOrderMargin({ days: 60 }, requestConfig), (data) => {
+                const estimatedProfitRows = items(data?.rows);
+                const currentWindowStart = new Date();
+                currentWindowStart.setHours(0, 0, 0, 0);
+                currentWindowStart.setDate(currentWindowStart.getDate() - 29);
+                const isCurrentWindowRow = (row) => {
+                    const parsed = new Date(row.period_start);
+                    return !Number.isNaN(parsed.getTime()) && parsed >= currentWindowStart;
+                };
+                setProfitRows(estimatedProfitRows.filter(isCurrentWindowRow));
+                setPrevProfitRows(estimatedProfitRows.filter((row) => !isCurrentWindowRow(row)));
+                setProfitIsEstimated(estimatedProfitRows.some(isCurrentWindowRow));
+            }],
+            ['контроль запасов', () => getInventoryControl({}, requestConfig),
+                (data) => setInventoryControl(data || null)],
+            ['надёжность поставщиков', () => getSupplierReliability({ days: 90 }, requestConfig),
+                (data) => setSupplierReliability(items(data?.suppliers))],
+            ['журнал заданий', () => getExecutionTraces(
+                { trace_type: 'scheduler_job', limit: 200 }, requestConfig,
+            ), (data) => setSchedulerJobTraces(items(data))],
+            ['ошибки заданий', () => getExecutionTraces(
+                { trace_type: 'scheduler_job', status: 'error', limit: 50 }, requestConfig,
+            ), (data) => setSchedulerErrorTraces(items(data))],
+            ['журнал загрузок прайсов', () => getExecutionTraces(
+                { trace_type: 'provider_pricelist', limit: 250 }, requestConfig,
+            ), (data) => setProviderPricelistTraces(items(data))],
+        ];
+        setPendingSections(sections.map(([name]) => name));
+        try {
+            const results = await settleDashboardRequests(
+                sections.map(([, request]) => request),
+                (index, result) => {
+                    if (controller.signal.aborted) return;
+                    setPendingSections((previous) => previous.filter((name) => name !== sections[index][0]));
+                    if (index === 0) setWatchLoading(false);
+                    if (result.status === 'fulfilled') sections[index][2](result.value?.data);
+                    else console.error(`Dashboard section failed: ${sections[index][0]}`, result.reason);
+                },
+            );
+            if (controller.signal.aborted) return;
+            const failed = results.flatMap((result, index) => (
+                result.status === 'rejected' ? [`${sections[index][0]} (${formatLoadError(result.reason)})`] : []
+            ));
+            if (failed.length) message.warning({ content: `Не загрузилось: ${failed.join(', ')}.`, duration: 12 });
+        } catch (error) {
+            if (!controller.signal.aborted) message.error(formatLoadError(error));
+        } finally {
+            if (!controller.signal.aborted) {
+                setLoading(false);
+                setWatchLoading(false);
+                setPendingSections([]);
+            }
+        }
+    }, []);
+
     useEffect(() => {
         void loadData();
+        return () => baseController.current?.abort();
     }, [loadData]);
+
+    useEffect(() => {
+        void loadTrends();
+        return () => trendController.current?.abort();
+    }, [loadTrends]);
+
+    const refreshAll = () => {
+        void loadData();
+        void loadTrends();
+    };
 
     useEffect(() => {
         setSelectedProviderConfigIds((previous) => {
@@ -1896,8 +1825,8 @@ const Dashboard = () => {
                     <Button
                         type="primary"
                         icon={<ReloadOutlined />}
-                        loading={loading}
-                        onClick={() => void loadData()}
+                        loading={loading || trendLoading}
+                        onClick={refreshAll}
                     >
                         Обновить всё
                     </Button>
@@ -1926,7 +1855,7 @@ const Dashboard = () => {
                     />
                     <Table
                         rowKey="id"
-                        loading={loading}
+                        loading={watchLoading}
                         columns={watchColumns}
                         dataSource={sortedWatchItems}
                         pagination={false}
@@ -1961,7 +1890,7 @@ const Dashboard = () => {
                     />
                 </Card>
 
-                <Card title="Заказы: динамика за 14 дней">
+                <Card title="Заказы: динамика за 14 дней" loading={pendingSections.includes('динамика заказов')}>
                     <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
                         <Col xs={12} lg={6}>
                             <Card size="small">
@@ -2065,7 +1994,7 @@ const Dashboard = () => {
                     </Text>
                 </div>
 
-                <Card title="Суммы заказов и расчётная маржа · последние 30 дней">
+                <Card title="Суммы заказов и расчётная маржа · последние 30 дней" loading={pendingSections.includes('маржинальность заказов')}>
                     {profitIsEstimated && (
                         <Alert
                             type="info"
@@ -2278,7 +2207,7 @@ const Dashboard = () => {
                     </Row>
                 </Card>
 
-                <Card title="Складской капитал и залежи">
+                <Card title="Складской капитал и залежи" loading={pendingSections.includes('контроль запасов')}>
                     {Number(inventoryControl?.summary?.valuation_fallback_skus || 0) > 0 && (
                         <Alert
                             type="info"
@@ -2311,7 +2240,7 @@ const Dashboard = () => {
                     />
                 </Card>
 
-                <Card title="Надёжность поставщиков · последние 90 дней">
+                <Card title="Надёжность поставщиков · последние 90 дней" loading={pendingSections.includes('надёжность поставщиков')}>
                     <Alert
                         type="info"
                         showIcon
@@ -2328,7 +2257,7 @@ const Dashboard = () => {
                     />
                 </Card>
 
-                <Card title="Риск потерянных продаж · нет остатка при наличии спроса">
+                <Card title="Риск потерянных продаж · нет остатка при наличии спроса" loading={pendingSections.includes('контроль запасов')}>
                     <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
                         <Col xs={12} lg={6}>
                             <Card size="small"><Statistic title="Дефицитных SKU" value={Number(inventoryControl?.summary?.out_of_stock_with_demand_skus || 0)} suffix="поз." /></Card>
@@ -2354,7 +2283,7 @@ const Dashboard = () => {
                     />
                 </Card>
 
-                <Card title="Состояние прайсов поставщиков">
+                <Card title="Состояние прайсов поставщиков" loading={pendingSections.includes('свежесть прайсов')}>
                     <Row gutter={[12, 12]}>
                         <Col xs={12} md={8} xl={4}>
                             <Card size="small">
@@ -2403,7 +2332,7 @@ const Dashboard = () => {
                             <Card size="small">
                                 <Statistic
                                     title="Резкие скачки"
-                                    value={sharpPricelistJumps}
+                                    value={trendLoading || trendLoadError ? '—' : sharpPricelistJumps}
                                     valueStyle={{ color: sharpPricelistJumps ? '#dc2626' : undefined }}
                                 />
                             </Card>
@@ -2487,7 +2416,7 @@ const Dashboard = () => {
                             message="История изменений не загрузилась"
                             description={trendLoadError}
                             action={(
-                                <Button size="small" onClick={() => void loadData()}>
+                                <Button size="small" onClick={() => void loadTrends()}>
                                     Повторить
                                 </Button>
                             )}
@@ -2496,7 +2425,7 @@ const Dashboard = () => {
                     <Table
                         rowKey="provider_config_id"
                         size="small"
-                        loading={loading}
+                        loading={trendLoading}
                         columns={priceColumns}
                         dataSource={visibleSeries}
                         pagination={{ pageSize: 10, showSizeChanger: true }}
@@ -2507,12 +2436,12 @@ const Dashboard = () => {
                 <Card title="Техническая устойчивость">
                     <Row gutter={[16, 16]}>
                         <Col xs={24} xl={12}>
-                            <Card size="small" title="Самые тяжёлые регламенты">
+                            <Card size="small" title="Самые тяжёлые регламенты" loading={pendingSections.includes('журнал заданий')}>
                                 <Table rowKey="id" size="small" columns={traceColumns} dataSource={slowestSchedulerJobs} pagination={false} scroll={{ x: 800 }} />
                             </Card>
                         </Col>
                         <Col xs={24} xl={12}>
-                            <Card size="small" title="Последние ошибки регламентов">
+                            <Card size="small" title="Последние ошибки регламентов" loading={pendingSections.includes('ошибки заданий')}>
                                 <Table
                                     rowKey="id"
                                     size="small"
@@ -2532,7 +2461,7 @@ const Dashboard = () => {
                             </Card>
                         </Col>
                     </Row>
-                    <Card size="small" title="Самые медленные прайсы" style={{ marginTop: 16 }}>
+                    <Card size="small" title="Самые медленные прайсы" loading={pendingSections.includes('журнал загрузок прайсов')} style={{ marginTop: 16 }}>
                         <Table rowKey="id" size="small" columns={pricelistTraceColumns} dataSource={slowestPricelists} pagination={false} scroll={{ x: 900 }} />
                     </Card>
                 </Card>
