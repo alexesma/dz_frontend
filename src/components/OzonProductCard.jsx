@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Descriptions, Image, Input, InputNumber, Modal, Space, Spin, Tag, Typography, message } from 'antd';
+import { Alert, Button, Descriptions, Image, Input, InputNumber, Modal, Space, Spin, Table, Tag, Typography, message } from 'antd';
 import { EditOutlined, PictureOutlined } from '@ant-design/icons';
 import { AutopartPopup } from './AutopartPopup';
 import { getAutopartDetail } from '../api/autoparts';
@@ -125,12 +125,17 @@ export default function OzonProductCard({ row, onClose, writesEnabled, onPhotos,
         <div style={{ height: 16 }} />
         <Descriptions size="small" column={2} bordered title="Цена">
             <Descriptions.Item label="В Ozon">{price ? (price.price ?? '—') : <Spin size="small" />}</Descriptions.Item>
-            <Descriptions.Item label="Цена в нашем прайсе" span={2}>{Number(donor?.own_price) || '—'}</Descriptions.Item>
-            <Descriptions.Item label="Розница DragonZap">{Number(donor?.retail_price) || '—'}</Descriptions.Item>
-            <Descriptions.Item label="Оптовая цена DragonZap" span={2}>{Number(donor?.wholesale_price) || '—'}</Descriptions.Item>
-            {donor && donor.id !== workflow.autopart_id && <Descriptions.Item label="Остаток и цены от" span={2}>
-                {donor.brand} {donor.oem_number} (кросс), свободно {donor.free} шт.
-            </Descriptions.Item>}
+            <Descriptions.Item label="Наши варианты" span={2}>
+                <Table size="small" pagination={false} rowKey="id" dataSource={donor?.variants || []}
+                    columns={[
+                        { title: 'Артикул', render: (_, row) => `${row.brand} ${row.oem_number}` },
+                        { title: 'Свободно', dataIndex: 'free' },
+                        { title: 'В нашем прайсе', dataIndex: 'own_price', render: (value) => Number(value) || '—' },
+                        { title: 'Розница', dataIndex: 'retail_price', render: (value) => Number(value) || '—' },
+                        { title: 'Опт', dataIndex: 'wholesale_price', render: (value) => Number(value) || '—' },
+                    ]} />
+                <div>Всего свободно для Ozon: {donor?.total ?? '—'} шт.</div>
+            </Descriptions.Item>
             <Descriptions.Item label="Цена для Ozon" span={2}>
                 <Space wrap>
                     <InputNumber min={0.01} stringMode precision={2} value={newPrice} onChange={setNewPrice} addonAfter="₽" />

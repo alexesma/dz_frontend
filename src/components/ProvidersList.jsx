@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Table, Input, Button, message, Spin, Tag, Space, Card, Popconfirm, Select } from 'antd';
+import { Table, Input, Button, message, Spin, Tag, Space, Card, Popconfirm, Select, Checkbox } from 'antd';
 import { SearchOutlined, ReloadOutlined, EditOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import api from "../api.js";
@@ -10,7 +10,42 @@ const { Search } = Input;
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 10;
+const PRICE_STATUSES = {
+    fresh: { label: 'Свежий', color: 'green' },
+    stale: { label: 'Устарел', color: 'orange' },
+    review: { label: 'Ждёт проверки', color: 'blue' },
+    error: { label: 'Ошибка загрузки', color: 'red' },
+    empty: { label: 'Нет прайса', color: 'red' },
+};
+const PRICE_SOURCES = { mail: 'почта', link: 'ссылка', manual: 'вручную' };
+const WEEK_DAYS = { mon: 'Пн', tue: 'Вт', wed: 'Ср', thu: 'Чт', fri: 'Пт', sat: 'Сб', sun: 'Вс' };
+
+const describeAge = (days) => (days <= 0 ? 'сегодня' : `${days} дн. назад`);
+
+const describePricelist = (cfg) => {
+    const parts = [];
+    if (cfg.last_date) {
+        const date = cfg.last_date.split('-').reverse().join('.');
+        parts.push(`${date} (${describeAge(cfg.days_ago)})`);
+    }
+    if (cfg.positions != null) {
+        const change = cfg.positions_change
+            ? ` (${cfg.positions_change > 0 ? '+' : ''}${cfg.positions_change.toLocaleString('ru-RU')})`
+            : '';
+        parts.push(`${cfg.positions.toLocaleString('ru-RU')} поз.${change}`);
+    }
+    if (cfg.source) parts.push(PRICE_SOURCES[cfg.source]);
+    if (cfg.min_delivery_day != null || cfg.max_delivery_day != null) {
+        const days = [...new Set([cfg.min_delivery_day, cfg.max_delivery_day])]
+            .filter((value) => value != null)
+            .join('–');
+        parts.push(`поставка ${days} дн.`);
+    }
+    return parts.join(' · ');
+};
+
 const DEFAULT_FILTERS = {
+    problemOnly: false,
     hasActivePricelists: 'all',
     hasPricelistConfig: 'all',
     isVirtual: 'all',
@@ -63,6 +98,9 @@ const ProvidersList = () => {
             if (effectiveFilters.hasPricelistConfig !== 'all') {
                 params.has_pricelist_config =
                     effectiveFilters.hasPricelistConfig === 'yes';
+            }
+            if (effectiveFilters.problemOnly) {
+                params.problem_only = true;
             }
             if (effectiveFilters.isVirtual !== 'all') {
                 params.is_virtual = effectiveFilters.isVirtual === 'yes';
@@ -241,42 +279,50 @@ const ProvidersList = () => {
         },
         {
             title: 'Прайс-листы',
-            key: 'price_lists',
-            width: 120,
-            render: (text, record) => {
-                const priceLists = record.price_lists || [];
-                const activeCount = priceLists.filter(pl => pl.is_active).length;
-                const totalCount = priceLists.length;
-
-                if (totalCount === 0) {
-                    return <Tag color="default">Нет прайсов</Tag>;
-                }
+            key: 'pricelist_config',
+            width: 440,
+            render: (_, record) => {
+                const configs = record.pricelist_configs || [];
+                if (!configs.length) return <Tag color="red">Не настроен</Tag>;
 
                 return (
-                    <div className="directory-cell">
-                        <span>Активных: {activeCount}</span>
-                        <span className="directory-cell__meta">Всего: {totalCount}</span>
-                    </div>
+                    <Space direction="vertical" size={8} className="directory-cell">
+                        {configs.map((cfg) => (
+                            <div key={cfg.id}>
+                                <Space size={4} wrap>
+                                    <Link to={`/provider-configs/${cfg.id}`}>
+                                        {cfg.name_price || `Конфиг #${cfg.id}`}
+                                    </Link>
+                                    <Tag color={cfg.is_active ? 'green' : 'default'}>
+                                        {cfg.is_active ? 'Активна' : 'Неактивна'}
+                                    </Tag>
+                                    {cfg.is_active && PRICE_STATUSES[cfg.status] && (
+                                        <Tag color={PRICE_STATUSES[cfg.status].color}>
+                                            {PRICE_STATUSES[cfg.status].label}
+                                        </Tag>
+                                    )}
+                                </Space>
+                                <div className="directory-cell__meta">{describePricelist(cfg)}</div>
+                            </div>
+                        ))}
+                    </Space>
                 );
             },
         },
         {
-            title: 'Конфиг',
-            key: 'pricelist_config',
+            title: 'Отправка заказа',
+            key: 'order_schedule',
             width: 150,
             render: (_, record) => {
-                const cfg = record.pricelist_config;
-                if (!cfg) return <Tag color="red">Не настроен</Tag>;
-
+                if (!record.order_schedule_enabled || !record.order_schedule_times?.length) {
+                    return <span className="directory-cell__meta">по общему расписанию</span>;
+                }
+                const days = (record.order_schedule_days || []).map((day) => WEEK_DAYS[day] || day);
                 return (
-                    <Space direction="vertical" size={2} className="directory-cell">
-                        <Tag color="green">Настроен</Tag>
-                        <div className="directory-cell__meta">
-                            <Link to={`/provider-configs/${cfg.id}`}>
-                                {cfg.name_price || `Конфиг #${cfg.id}`}
-                            </Link>
-                        </div>
-                    </Space>
+                    <div className="directory-cell">
+                        <span>{record.order_schedule_times.join(', ')}</span>
+                        <span className="directory-cell__meta">{days.join(', ') || 'ежедневно'}</span>
+                    </div>
                 );
             },
         },
@@ -357,6 +403,14 @@ const ProvidersList = () => {
                                 { value: 'no', label: 'Без конфига' },
                             ]}
                         />
+                        <Checkbox
+                            checked={filters.problemOnly}
+                            onChange={(event) =>
+                                handleFilterChange('problemOnly', event.target.checked)
+                            }
+                        >
+                            Только проблемные
+                        </Checkbox>
                         <Select
                             value={filters.isVirtual}
                             onChange={(value) =>
@@ -406,7 +460,7 @@ const ProvidersList = () => {
                     dataSource={providers}
                     pagination={pagination}
                     onChange={handleTableChange}
-                    scroll={{ x: 1080 }}
+                    scroll={{ x: 1300 }}
                     size="small"
                     tableLayout="fixed"
                 />

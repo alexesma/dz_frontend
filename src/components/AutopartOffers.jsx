@@ -860,6 +860,15 @@ const calcPurchaseCosts = (record, deliveryCost) => {
     return { delivery, vat, percent, total: price + delivery + vat };
 };
 
+// «Итого» закупки; по нашему прайсу это сама цена: доставки и НДС сверху нет.
+const purchaseTotal = (record, deliveryCost) => {
+    if (record?.is_own_price) {
+        const price = Number(record.price);
+        return Number.isFinite(price) ? price : null;
+    }
+    return calcPurchaseCosts(record, deliveryCost)?.total ?? null;
+};
+
 const formatMoney = (value) =>
     Number(value).toLocaleString('ru-RU', {
         minimumFractionDigits: 2,
@@ -3956,7 +3965,15 @@ const AutopartOffers = () => {
         const minQty = localFilters.minQty;
         const maxDelivery = localFilters.maxDelivery;
 
-        return offers.filter((item) => {
+        // Предложения по кроссам идут в ту же таблицу с пометкой «Кросс».
+        const rowKey = (item) =>
+            `${item.autopart_id}-${item.provider_id}-${item.provider_config_id || 'base'}`;
+        const known = new Set(offers.map(rowKey));
+        const crossRows = (trackingInsights?.cross_offer_rows || [])
+            .filter((item) => !known.has(rowKey(item)))
+            .map((item) => ({ ...item, is_cross_row: true }));
+
+        return [...offers, ...crossRows].filter((item) => {
             const brandValue = (item.brand_name || '').toLowerCase();
             const providerValue = (item.provider_name || '').toLowerCase();
             const priceValue = Number(item.price ?? Number.NaN);
@@ -3993,7 +4010,7 @@ const AutopartOffers = () => {
             }
             return true;
         });
-    }, [offers, localFilters]);
+    }, [offers, localFilters, trackingInsights]);
 
     const comparisonSnapshots = useMemo(() => {
         const summarize = (rows, { quantityKey, getLabel }) => {
@@ -4458,6 +4475,7 @@ const AutopartOffers = () => {
                     <TurnoverTooltip autopartId={record.autopart_id} label={value}>
                         <code>{value || '—'}</code>
                     </TurnoverTooltip>
+                    {record.is_cross_row ? <Tag color="blue">Кросс</Tag> : null}
                     <PartPhotoBadge
                         brand={record.brand_name}
                         oem={value}
@@ -4542,17 +4560,17 @@ const AutopartOffers = () => {
             key: 'purchase_total',
             width: 80,
             sorter: (a, b) => {
-                const aTotal = calcPurchaseCosts(a, deliveryCost)?.total ?? Number.POSITIVE_INFINITY;
-                const bTotal = calcPurchaseCosts(b, deliveryCost)?.total ?? Number.POSITIVE_INFINITY;
+                const aTotal = purchaseTotal(a, deliveryCost) ?? Number.POSITIVE_INFINITY;
+                const bTotal = purchaseTotal(b, deliveryCost) ?? Number.POSITIVE_INFINITY;
                 return aTotal - bTotal;
             },
             render: (_, record) => {
-                const costs = calcPurchaseCosts(record, deliveryCost);
-                return costs ? (
-                    <Tooltip title="Цена закупки + доставка + НДС">
-                        <strong>{formatMoney(costs.total)}</strong>
+                const total = purchaseTotal(record, deliveryCost);
+                return total == null ? '—' : (
+                    <Tooltip title={record.is_own_price ? 'Цена нашего прайса' : 'Цена закупки + доставка + НДС'}>
+                        <strong>{formatMoney(total)}</strong>
                     </Tooltip>
-                ) : '—';
+                );
             },
         },
         {
