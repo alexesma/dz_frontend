@@ -4,6 +4,36 @@ import { PrinterOutlined, ReloadOutlined } from '@ant-design/icons';
 import { getOzonBatch, getOzonBatchLabel, scanOzonBatch } from '../api/ozon';
 import OzonLabelPreview from './OzonLabelPreview';
 
+const escapeHtml = (value) => String(value ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// Отдельная страница только с таблицей: без меню и остального экрана.
+const printPickList = (items) => {
+    const popup = window.open('', '_blank');
+    if (!popup) return false;
+    const rows = items.filter((row) => row.total > row.picked).map((row) => `<tr>
+        <td>${escapeHtml(row.places || '—')}</td>
+        <td>${escapeHtml(`${row.brand} ${row.oem_number}`)}</td>
+        <td>${escapeHtml(row.name)}</td>
+        <td class="qty">${row.total - row.picked}</td></tr>`).join('');
+    popup.document.write(`<!doctype html><meta charset="utf-8"><title>Лист сборки Ozon</title>
+        <style>
+            body { font-family: sans-serif; margin: 8mm; }
+            table { width: 100%; border-collapse: collapse; font-size: 11pt; }
+            th, td { border: 1px solid #000; padding: 4px 6px; text-align: left; vertical-align: top; }
+            thead { display: table-header-group; }
+            tr { break-inside: avoid; }
+            .qty { text-align: center; font-size: 15pt; font-weight: 700; }
+        </style>
+        <h3>Лист сборки Ozon · ${new Date().toLocaleString('ru-RU')}</h3>
+        <table><thead><tr><th>Место хранения</th><th>Артикул</th><th>Название</th><th>Кол-во</th></tr></thead>
+        <tbody>${rows}</tbody></table>`);
+    popup.document.close();
+    popup.focus();
+    popup.print();
+    return true;
+};
+
 const errorText = (error) => error.response?.data?.detail || 'Не удалось выполнить операцию';
 
 // Свод по деталям: взять всё одним заходом, затем сканировать по штуке.
@@ -58,7 +88,9 @@ const OzonBatchPage = () => {
             <Space wrap>
                 <Typography.Title level={4} style={{ margin: 0 }}>Сборка Ozon</Typography.Title>
                 <Button icon={<ReloadOutlined />} onClick={load}>Обновить</Button>
-                <Button icon={<PrinterOutlined />} onClick={() => window.print()}>Печать листа</Button>
+                <Button icon={<PrinterOutlined />} disabled={total === picked} onClick={() => {
+                    if (!printPickList(batch.items)) setError('Разрешите всплывающие окна для печати');
+                }}>Печать листа</Button>
                 <Typography.Text type="secondary">Осталось собрать: {total - picked} шт.</Typography.Text>
             </Space>
             <Card size="small">
