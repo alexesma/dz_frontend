@@ -17,6 +17,7 @@ import OzonLegalEntityDialog from './OzonLegalEntityDialog';
 import OzonProductCard from './OzonProductCard';
 import OzonProductCreate from './OzonProductCreate';
 import OzonPayout from './OzonPayout';
+import OzonPostingMoney from './OzonPostingMoney';
 import OzonWarehouseDrawer, { WarehouseMile, WarehouseScheme, WarehouseStatus } from './OzonWarehouseDrawer';
 import { OzonWorkflowActions, OzonWorkflowDialog } from './OzonWorkflow';
 import {
@@ -278,7 +279,7 @@ function PayoutTotal({ row }) {
     const totals = new Map();
     for (const payment of row.data.payments || []) {
         const currency = payment.currency_code || row.data.currency_code;
-        const value = Number(payment.payment);
+        const value = Math.abs(Number(payment.payment));
         if (Number.isFinite(value)) totals.set(currency, (totals.get(currency) || 0) + value);
     }
     const count = row.data.payments?.length || 0;
@@ -477,7 +478,7 @@ function columnsFor(dataset, canWrite, setOffer, offers, onPhotos, openCard, ope
             title: 'Начальный баланс', width: 176, align: 'right',
             render: (_, { data }) => financeMoney(data.begin_balance_amount, data.currency_code),
         }] : []),
-        { title: 'Выплаты по отчёту', width: mobile ? '42%' : 195, align: 'right', render: (_, row) => <PayoutTotal row={row} /> },
+        { title: 'Перечислено вам', width: mobile ? '42%' : 195, align: 'right', render: (_, row) => <PayoutTotal row={row} /> },
         ...(!mobile ? [{
             title: 'Конечный баланс', width: 174, align: 'right',
             render: (_, { data }) => financeMoney(data.end_balance_amount, data.currency_code),
@@ -758,7 +759,7 @@ export default function OzonSellerPage() {
             {(row.data.payments || []).map((payment, index) => {
                 const match = row.workflow?.[index];
                 return <Space key={index}>
-                    <span>{financeMoney(payment.payment, payment.currency_code || row.data.currency_code)}</span>
+                    <span>Перечислено вам: {financeMoney(Math.abs(Number(payment.payment)), payment.currency_code || row.data.currency_code)}</span>
                     {match ? <Tag color={match.changed ? 'orange' : 'green'}>
                         {match.changed ? 'Строка отчёта изменилась' : 'Сверено'} · операция #{match.transaction_id}
                     </Tag> : <Button onClick={() => setWorkflowSelection({ type: 'payout', row, index })}>
@@ -1067,6 +1068,7 @@ export default function OzonSellerPage() {
                 <PostingProducts products={inspected.data.products} offers={result.offers} showAll
                     onPhotos={openPhotos} onOpen={openOffer} />
             </div>
+            {dataset === 'fbs' && <OzonPostingMoney key={inspected.id} number={inspected.id} />}
             {dataset === 'fbs' && <div className="ozon-order-drawer-section">
                 <Typography.Title level={5}>Действия по отправлению</Typography.Title>
                 <OzonWorkflowActions dataset={dataset} row={inspected} configuration={configuration}

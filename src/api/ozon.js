@@ -70,6 +70,7 @@ export const saveOzonLegalEntity = (data) => api.put('/ozon/legal-entity', data)
 export const getOzonPrices = (offerIds) =>
     api.get('/ozon/prices', { params: { offer_ids: offerIds }, paramsSerializer: { indexes: null } });
 export const setOzonPrice = (data) => api.post('/ozon/prices', data);
+export const getOzonPostingMoney = (number) => api.get(`/ozon/fbs/${encodeURIComponent(number)}/money`);
 export const getOzonStockDonor = (autopartId) => api.get('/ozon/stock-donor', { params: { autopart_id: autopartId } });
 export const saveLocalOzonPrice = (data) => api.put('/ozon/prices/local', data);
 export const importCurrentOzonPrices = () => api.post('/ozon/prices/import-current', null, { timeout: 60000 });

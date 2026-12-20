@@ -93,7 +93,7 @@ export default function OzonPayout({ row, onClose, refresh }) {
                     columns={[
                         { title: 'Выплата', render: (_, item) => {
                             const payment = row.data.payments[item.payment_index];
-                            return `${payment?.payment ?? '—'} ${payment?.currency_code || ''}`;
+                            return `${payment ? Math.abs(Number(payment.payment)) : '—'} ${payment?.currency_code || ''}`;
                         } },
                         { title: 'Статус', dataIndex: 'status', render: (status) => <Tag color={status === 'ready' ? 'green' : 'orange'}>
                             {{ ready: 'Одно совпадение', missing: 'Нет поступления', ambiguous: 'Нужна ручная сверка' }[status]}
