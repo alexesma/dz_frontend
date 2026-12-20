@@ -48,3 +48,5 @@ export const getCompanyProfile = () => api.get("/settings/company-profile");
 
 export const updateCompanyProfile = (data) =>
     api.put("/settings/company-profile", data);
+
+export const getMonitorHealth = () => api.get("/settings/monitor/health");
