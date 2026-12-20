@@ -4,7 +4,7 @@ import { EditOutlined, PictureOutlined } from '@ant-design/icons';
 import { AutopartPopup } from './AutopartPopup';
 import { getAutopartDetail } from '../api/autoparts';
 import {
-    archiveOzonProduct, generateOzonBarcode, getOzonPrices, saveLocalOzonPrice, sendOzonPhotos, setOzonPrice, updateOzonContent,
+    archiveOzonProduct, generateOzonBarcode, getOzonPrices, getOzonStockDonor, saveLocalOzonPrice, sendOzonPhotos, setOzonPrice, updateOzonContent,
 } from '../api/ozon';
 
 const problem = (error) => typeof error.response?.data?.detail === 'string'
@@ -18,6 +18,7 @@ export default function OzonProductCard({ row, onClose, writesEnabled, onPhotos,
     const [saving, setSaving] = useState(false);
     const [actionPending, setActionPending] = useState(false);
     const [detail, setDetail] = useState(null);
+    const [donor, setDonor] = useState(null);
     const [error, setError] = useState('');
     const [editing, setEditing] = useState(false);
     const [localOpen, setLocalOpen] = useState(false);
@@ -26,8 +27,12 @@ export default function OzonProductCard({ row, onClose, writesEnabled, onPhotos,
     const workflow = row.workflow;
 
     useEffect(() => {
+        setDonor(null);
         if (!workflow?.autopart_id) return undefined;
         let active = true;
+        getOzonStockDonor(workflow.autopart_id)
+            .then(({ data }) => { if (active) setDonor(data); })
+            .catch(() => {});
         getAutopartDetail(workflow.autopart_id)
             .then(({ data }) => { if (active) { setDetail(data); setError(''); } })
             .catch(() => { if (active) setError('Не удалось загрузить карточку номенклатуры.'); });
@@ -120,8 +125,11 @@ export default function OzonProductCard({ row, onClose, writesEnabled, onPhotos,
         <div style={{ height: 16 }} />
         <Descriptions size="small" column={2} bordered title="Цена">
             <Descriptions.Item label="В Ozon">{price ? (price.price ?? '—') : <Spin size="small" />}</Descriptions.Item>
-            <Descriptions.Item label="Розница DragonZap">{detail?.retail_price ?? '—'}</Descriptions.Item>
-            <Descriptions.Item label="Оптовая цена DragonZap" span={2}>{detail?.wholesale_price ?? '—'}</Descriptions.Item>
+            <Descriptions.Item label="Розница DragonZap">{Number(donor?.retail_price) || '—'}</Descriptions.Item>
+            <Descriptions.Item label="Оптовая цена DragonZap" span={2}>{Number(donor?.wholesale_price) || '—'}</Descriptions.Item>
+            {donor && donor.id !== workflow.autopart_id && <Descriptions.Item label="Остаток и цены от" span={2}>
+                {donor.brand} {donor.oem_number} (кросс), свободно {donor.free} шт.
+            </Descriptions.Item>}
             <Descriptions.Item label="Цена для Ozon" span={2}>
                 <Space wrap>
                     <InputNumber min={0.01} stringMode precision={2} value={newPrice} onChange={setNewPrice} addonAfter="₽" />
