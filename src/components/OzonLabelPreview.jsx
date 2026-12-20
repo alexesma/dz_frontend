@@ -55,7 +55,9 @@ export default function OzonLabelPreview({ selection, onClose }) {
             if (!active) return;
             setPdfUrl(objectUrl(data));
             const [pdfjs, worker] = await Promise.all([
-                import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+                // legacy-сборка: обычная требует самых свежих функций браузера.
+                import('pdfjs-dist/legacy/build/pdf.mjs'),
+                import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
             ]);
             if (!active) return;
             pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
@@ -84,7 +86,11 @@ export default function OzonLabelPreview({ selection, onClose }) {
         }
 
         render().catch((err) => {
-            if (active) setError(err.response?.data?.detail || 'Не удалось подготовить этикетку к печати.');
+            console.error('Ozon label preview failed', err);
+            if (active) {
+                setError(err.response?.data?.detail
+                    || `Не удалось подготовить этикетку к печати. ${err.message || err}`);
+            }
         }).finally(() => {
             if (active) setLoading(false);
         });
