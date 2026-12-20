@@ -123,20 +123,20 @@ export default function OzonProductCard({ row, onClose, writesEnabled, onPhotos,
             {workflow?.published_stock != null && <Descriptions.Item label="Передано в Ozon">{workflow.published_stock}</Descriptions.Item>}
         </Descriptions>
         <div style={{ height: 16 }} />
-        <Descriptions size="small" column={2} bordered title="Цена">
+        <Typography.Title level={5}>Наши варианты</Typography.Title>
+        <Table size="small" pagination={false} rowKey="id" dataSource={donor?.variants || []}
+            columns={[
+                { title: 'Артикул', render: (_, row) => `${row.brand} ${row.oem_number}` },
+                { title: 'Свободно', dataIndex: 'free', width: 100, align: 'right' },
+                {
+                    title: 'Опт, ₽', dataIndex: 'own_price', width: 90, align: 'right',
+                    render: (value) => Number(value) || '—',
+                },
+            ]} />
+        <div style={{ margin: '4px 0 16px' }}>Всего свободно для Ozon: {donor?.total ?? '—'} шт.</div>
+        <Descriptions size="small" column={1} bordered title="Цена">
             <Descriptions.Item label="В Ozon">{price ? (price.price ?? '—') : <Spin size="small" />}</Descriptions.Item>
-            <Descriptions.Item label="Наши варианты" span={2}>
-                <Table size="small" pagination={false} rowKey="id" dataSource={donor?.variants || []}
-                    columns={[
-                        { title: 'Артикул', render: (_, row) => `${row.brand} ${row.oem_number}` },
-                        { title: 'Свободно', dataIndex: 'free' },
-                        { title: 'В нашем прайсе', dataIndex: 'own_price', render: (value) => Number(value) || '—' },
-                        { title: 'Розница', dataIndex: 'retail_price', render: (value) => Number(value) || '—' },
-                        { title: 'Опт', dataIndex: 'wholesale_price', render: (value) => Number(value) || '—' },
-                    ]} />
-                <div>Всего свободно для Ozon: {donor?.total ?? '—'} шт.</div>
-            </Descriptions.Item>
-            <Descriptions.Item label="Цена для Ozon" span={2}>
+            <Descriptions.Item label="Цена для Ozon">
                 <Space wrap>
                     <InputNumber min={0.01} stringMode precision={2} value={newPrice} onChange={setNewPrice} addonAfter="₽" />
                     <Button disabled={!newPrice || Number(newPrice) === Number(savedPrice)} loading={saving}

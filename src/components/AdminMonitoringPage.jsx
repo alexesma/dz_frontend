@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Progress, Space, Statistic, Table, Typography, message } from 'antd';
 import { Link } from 'react-router-dom';
 import dayjs from 'dayjs';
+import TrendChart from './TrendChart';
 import {
     createMonitorSnapshot,
     getMonitorHealth,
@@ -56,43 +57,6 @@ const formatGrowth = (value) => {
 };
 
 const usedPercent = (free, total) => (total ? Math.round((1 - free / total) * 100) : 0);
-
-const MiniLineChart = ({ data, valueKey, color = '#1677ff' }) => {
-    const points = useMemo(() => {
-        if (!data || data.length < 2) return '';
-        const values = data.map((item) => Number(item[valueKey] || 0));
-        const min = Math.min(...values);
-        const max = Math.max(...values);
-        const range = max - min || 1;
-        return values
-            .map((value, index) => {
-                const x = (index / (values.length - 1)) * 100;
-                const y = 100 - ((value - min) / range) * 100;
-                return `${x.toFixed(2)},${y.toFixed(2)}`;
-            })
-            .join(' ');
-    }, [data, valueKey]);
-
-    if (!data || data.length < 2) {
-        return <Text type="secondary">Нет данных для графика</Text>;
-    }
-
-    const first = data[0];
-    const last = data[data.length - 1];
-    const label = (item) => `${dayjs(item.created_at).format('DD.MM')}: ${formatBytes(item[valueKey])}`;
-
-    return (
-        <>
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ width: '100%', height: 120 }}>
-                <polyline fill="none" stroke={color} strokeWidth="2" points={points} />
-            </svg>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Text type="secondary">{label(first)}</Text>
-                <Text strong>{label(last)}</Text>
-            </div>
-        </>
-    );
-};
 
 const AdminMonitoringPage = () => {
     const [summary, setSummary] = useState(null);
@@ -216,7 +180,7 @@ const AdminMonitoringPage = () => {
                         value={capacity.disk_days_left != null ? `${capacity.disk_days_left} дн.` : '—'}
                     />
                     <Text type="secondary">
-                        Занято на диске в сутки: {formatGrowth(capacity.disk_growth_per_day)} (за 30 дней)
+                        По росту за 30 дней: {formatGrowth(capacity.rate_per_day)} в сутки
                     </Text>
                 </Card>
                 <Card>
@@ -238,15 +202,15 @@ const AdminMonitoringPage = () => {
                 </Card>
             </div>
 
-            <div className="responsive-form-grid-3">
-                <Card title="Рост базы данных">
-                    <MiniLineChart data={sortedSnapshots} valueKey="db_size_bytes" color="#722ed1" />
+            <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
+                <Card title="Размер базы данных">
+                    <TrendChart data={sortedSnapshots} valueKey="db_size_bytes" color="#722ed1" />
                 </Card>
                 <Card title="Свободное место на диске">
-                    <MiniLineChart data={sortedSnapshots} valueKey="disk_free_bytes" color="#52c41a" />
+                    <TrendChart data={sortedSnapshots} valueKey="disk_free_bytes" color="#52c41a" />
                 </Card>
-                <Card title="Доступная память">
-                    <MiniLineChart data={sortedSnapshots} valueKey="mem_available_bytes" color="#fa8c16" />
+                <Card title="Свободная память">
+                    <TrendChart data={sortedSnapshots} valueKey="mem_available_bytes" color="#fa8c16" />
                 </Card>
             </div>
 

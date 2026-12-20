@@ -201,18 +201,10 @@ const ProvidersList = () => {
 
     const columns = [
         {
-            title: 'ID',
-            dataIndex: 'id',
-            key: 'id',
-            width: 56,
-            sorter: true,
-            sortOrder: sortState.sortBy === 'id' ? (sortState.sortDir === 'asc' ? 'ascend' : 'descend') : null,
-        },
-        {
-            title: 'Название',
+            title: 'Поставщик',
             dataIndex: 'name',
             key: 'name',
-            width: 180,
+            width: 160,
             sorter: true,
             sortOrder: sortState.sortBy === 'name' ? (sortState.sortDir === 'asc' ? 'ascend' : 'descend') : null,
             render: (text, record) => (
@@ -220,6 +212,7 @@ const ProvidersList = () => {
                     <div className="directory-cell__title" title={text}>
                         {text}
                     </div>
+                    <span className="directory-cell__meta">ID {record.id}</span>
                     {record.abbr && (
                         <Tag color="blue">{record.abbr}</Tag>
                     )}
@@ -227,52 +220,30 @@ const ProvidersList = () => {
             ),
         },
         {
-            title: 'Входящий email',
-            dataIndex: 'email_incoming_price',
-            key: 'email_incoming_price',
-            width: 176,
-            ellipsis: true,
-            render: (email) => (
-                <span title={email || ''}>
-                    {email || <span style={{ color: '#ccc' }}>—</span>}
-                </span>
-            ),
-        },
-        {
-            title: 'Контакт',
-            dataIndex: 'email_contact',
-            key: 'email_contact',
-            width: 170,
-            ellipsis: true,
-            render: (email) => (
-                <span title={email || ''}>
-                    {email || <span style={{ color: '#ccc' }}>—</span>}
-                </span>
-            ),
-        },
-        {
-            title: 'Последний UID',
-            key: 'last_email_uid',
-            width: 152,
-            render: (text, record) => {
-                if (!record.last_email_uid) {
-                    return <span style={{ color: '#ccc' }}>—</span>;
-                }
-                const uidText = String(record.last_email_uid.uid || '');
-                const compactUid = uidText.length > 12 ? `${uidText.slice(0, 12)}...` : uidText;
+            title: 'Почта и заказ',
+            key: 'contacts',
+            width: 210,
+            render: (_, record) => {
+                const uid = record.last_email_uid;
+                const times = record.order_schedule_enabled ? record.order_schedule_times || [] : [];
+                const days = (record.order_schedule_days || []).map((day) => WEEK_DAYS[day] || day);
+                const lines = [
+                    ['Прайс с', record.email_incoming_price],
+                    ['Контакт', record.email_contact],
+                    ['Письмо', uid?.updated_at && formatMoscow(uid.updated_at)],
+                    ['Заказ', times.length
+                        ? `${times.join(', ')} · ${days.join(', ') || 'ежедневно'}`
+                        : 'по общему расписанию'],
+                ].filter(([, value]) => value);
                 return (
                     <div className="directory-cell">
-                        <div
-                            className="directory-cell__mono"
-                            title={`UID: ${uidText}`}
-                        >
-                            UID: {compactUid}
-                        </div>
-                        {record.last_email_uid.updated_at && (
-                            <div className="directory-cell__meta">
-                                {formatMoscow(record.last_email_uid.updated_at)}
+                        {lines.map(([label, value]) => (
+                            <div key={label} style={{ overflowWrap: 'anywhere' }}
+                                title={label === 'Письмо' ? `UID: ${uid.uid}` : undefined}>
+                                <span className="directory-cell__meta">{label}: </span>
+                                {value}
                             </div>
-                        )}
+                        ))}
                     </div>
                 );
             },
@@ -280,7 +251,6 @@ const ProvidersList = () => {
         {
             title: 'Прайс-листы',
             key: 'pricelist_config',
-            width: 440,
             render: (_, record) => {
                 const configs = record.pricelist_configs || [];
                 if (!configs.length) return <Tag color="red">Не настроен</Tag>;
@@ -310,26 +280,9 @@ const ProvidersList = () => {
             },
         },
         {
-            title: 'Отправка заказа',
-            key: 'order_schedule',
-            width: 150,
-            render: (_, record) => {
-                if (!record.order_schedule_enabled || !record.order_schedule_times?.length) {
-                    return <span className="directory-cell__meta">по общему расписанию</span>;
-                }
-                const days = (record.order_schedule_days || []).map((day) => WEEK_DAYS[day] || day);
-                return (
-                    <div className="directory-cell">
-                        <span>{record.order_schedule_times.join(', ')}</span>
-                        <span className="directory-cell__meta">{days.join(', ') || 'ежедневно'}</span>
-                    </div>
-                );
-            },
-        },
-        {
-            title: 'Действия',
+            title: '',
             key: 'actions',
-            width: 92,
+            width: 64,
             render: (text, record) => (
                 <Space size="small" wrap className="table-actions">
                     <Button
@@ -460,7 +413,7 @@ const ProvidersList = () => {
                     dataSource={providers}
                     pagination={pagination}
                     onChange={handleTableChange}
-                    scroll={{ x: 1300 }}
+                    scroll={{ x: 720 }}
                     size="small"
                     tableLayout="fixed"
                 />
