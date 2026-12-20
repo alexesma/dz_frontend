@@ -33,6 +33,14 @@ export const getOzonLabel = (number, boxId) => blobErrors(
         responseType: 'blob', params: { box_id: boxId },
     }),
 );
+export const getOzonBatch = () => api.get('/customer-orders/assembly/ozon-batch');
+export const scanOzonBatch = (code) =>
+    api.post('/customer-orders/assembly/ozon-batch/scan', { code });
+export const getOzonBatchLabel = (number) => blobErrors(
+    api.get(`/customer-orders/assembly/ozon-batch/${encodeURIComponent(number)}/label`, {
+        responseType: 'blob',
+    }),
+);
 export const createOzonReturn = (number) =>
     api.post(`/ozon/returns/${encodeURIComponent(number)}/draft`);
 export const matchOzonPayout = (period, index, data) =>

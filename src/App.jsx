@@ -38,6 +38,7 @@ import AutopurchaseTopPage from './components/AutopurchaseTopPage';
 import CustomerOrderPeriodReportPage from './components/CustomerOrderPeriodReportPage';
 import InventoryControlPage from './components/InventoryControlPage';
 import StockOrdersPage from './components/StockOrdersPage';
+import OzonBatchPage from './components/OzonBatchPage';
 import CustomerOrderAssemblyPage from './components/CustomerOrderAssemblyPage';
 import SupplierReceiptsPage from './components/SupplierReceiptsPage';
 import IncomingSupplierDocumentsPage from './components/IncomingSupplierDocumentsPage';
@@ -200,6 +201,7 @@ const AppRoutes = () => (
         <Route path="/customer-orders" element={<RequireAuth><CustomerOrdersPage /></RequireAuth>} />
         <Route path="/customer-orders/:orderId" element={<RequireAuth><CustomerOrderDetailPage /></RequireAuth>} />
         <Route path="/customer-orders/stock" element={<RequireAuth><CustomerOrderAssemblyPage /></RequireAuth>} />
+        <Route path="/customer-orders/stock/ozon" element={<RequireAuth><OzonBatchPage /></RequireAuth>} />
         <Route path="/customer-orders/stock/scan" element={<RequireAuth><StockOrdersPage /></RequireAuth>} />
         <Route path="/customer-orders/receipts" element={<RequireAuth><SupplierReceiptsPage /></RequireAuth>} />
         <Route path="/customer-orders/suppliers" element={<RequireAuth><CustomerSupplierOrdersPage /></RequireAuth>} />
