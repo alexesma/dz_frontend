@@ -34,8 +34,9 @@ export const getOzonLabel = (number, boxId) => blobErrors(
     }),
 );
 export const getOzonBatch = () => api.get('/customer-orders/assembly/ozon-batch');
-export const scanOzonBatch = (code) =>
-    api.post('/customer-orders/assembly/ozon-batch/scan', { code });
+// data: { code } со сканера или { autopart_id } по кнопке «Собрано».
+export const scanOzonBatch = (data) =>
+    api.post('/customer-orders/assembly/ozon-batch/scan', data);
 export const getOzonBatchLabel = (number) => blobErrors(
     api.get(`/customer-orders/assembly/ozon-batch/${encodeURIComponent(number)}/label`, {
         responseType: 'blob',

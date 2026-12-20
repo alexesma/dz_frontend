@@ -62,13 +62,10 @@ const OzonBatchPage = () => {
     });
 
     // Сканер шлёт коды быстрее, чем отвечает сервер: обрабатываем по очереди.
-    const scan = () => {
-        const value = code.trim();
-        if (!value) return;
-        setCode('');
+    const mark = (payload, value) => {
         queue.current = queue.current.then(async () => {
             try {
-                const { data } = await scanOzonBatch(value);
+                const { data } = await scanOzonBatch(payload);
                 setError('');
                 setHistory((rows) => [{ ...data, code: value, key: `${Date.now()}` }, ...rows].slice(0, 30));
                 if (data.packed && autoLabel) openLabel(data.posting_number);
@@ -76,7 +73,15 @@ const OzonBatchPage = () => {
                 setError(`${value}: ${errorText(failure)}`);
             }
             await load();
+            input.current?.focus();
         });
+    };
+
+    const scan = () => {
+        const value = code.trim();
+        if (!value) return;
+        setCode('');
+        mark({ code: value }, value);
     };
 
     const total = batch.items.reduce((sum, row) => sum + row.total, 0);
@@ -127,6 +132,10 @@ const OzonBatchPage = () => {
                     { title: 'Отсканировано', width: 130, align: 'right',
                         render: (_, row) => <Tag color={row.picked ? 'gold' : 'default'}>
                             {row.picked} из {row.total}</Tag> },
+                    { title: '', width: 110, align: 'right',
+                        render: (_, row) => <Button size="small" disabled={row.picked >= row.total}
+                            onClick={() => mark({ autopart_id: row.autopart_id }, `${row.brand} ${row.oem_number}`)}>
+                            Собрано 1</Button> },
                 ]} />
             {history.length > 0 && <Card size="small" title="Последние сканы">
                 {history.map((row) => <div key={row.key}>
