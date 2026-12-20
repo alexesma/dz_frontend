@@ -3965,15 +3965,7 @@ const AutopartOffers = () => {
         const minQty = localFilters.minQty;
         const maxDelivery = localFilters.maxDelivery;
 
-        // Предложения по кроссам идут в ту же таблицу с пометкой «Кросс».
-        const rowKey = (item) =>
-            `${item.autopart_id}-${item.provider_id}-${item.provider_config_id || 'base'}`;
-        const known = new Set(offers.map(rowKey));
-        const crossRows = (trackingInsights?.cross_offer_rows || [])
-            .filter((item) => !known.has(rowKey(item)))
-            .map((item) => ({ ...item, is_cross_row: true }));
-
-        return [...offers, ...crossRows].filter((item) => {
+        return offers.filter((item) => {
             const brandValue = (item.brand_name || '').toLowerCase();
             const providerValue = (item.provider_name || '').toLowerCase();
             const priceValue = Number(item.price ?? Number.NaN);
@@ -4010,7 +4002,7 @@ const AutopartOffers = () => {
             }
             return true;
         });
-    }, [offers, localFilters, trackingInsights]);
+    }, [offers, localFilters]);
 
     const comparisonSnapshots = useMemo(() => {
         const summarize = (rows, { quantityKey, getLabel }) => {
@@ -4475,7 +4467,6 @@ const AutopartOffers = () => {
                     <TurnoverTooltip autopartId={record.autopart_id} label={value}>
                         <code>{value || '—'}</code>
                     </TurnoverTooltip>
-                    {record.is_cross_row ? <Tag color="blue">Кросс</Tag> : null}
                     <PartPhotoBadge
                         brand={record.brand_name}
                         oem={value}
