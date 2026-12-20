@@ -112,7 +112,7 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
         onClick={() => openLabels(row.id)}
     >Этикетка</Button>;
     if (!workflow) return <Space direction="vertical" size={4} align="start" className="ozon-actions">
-        {row.status === 'awaiting_packaging' && <Button onClick={() => edit({ type: 'import', row })}>
+        {['awaiting_packaging', 'awaiting_deliver'].includes(row.status) && <Button onClick={() => edit({ type: 'import', row })}>
             Создать складской заказ</Button>}
         {plainLabel}
         {cancelButton}
@@ -141,7 +141,7 @@ export function OzonWorkflowActions({ dataset, row, configuration, edit, refresh
             })}
         >Снять резервы</Button>}
         <Link to={`/customer-orders/${workflow.order_id}`}>Заказ DragonZap #{workflow.order_id}</Link>
-        {!shipment && row.status === 'awaiting_packaging' && <>
+        {!shipment && ['awaiting_packaging', 'awaiting_deliver'].includes(row.status) && <>
             <Link to={`/customer-orders/stock?grouped=0&customer_group=all&search=${encodeURIComponent(row.id)}`}>Комплектация</Link>
             <Button loading={running === 'draft'} onClick={() => run(
                 'draft', () => ozonPostingAction(row.id, 'draft'), 'Создан черновик реализации.',
