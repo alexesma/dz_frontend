@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Space, Table, Tag, Typography, Upload, message } from 'antd';
+import OneCCompactText from './OneCCompactText';
 import { UploadOutlined } from '@ant-design/icons';
 
 import {
@@ -118,16 +119,19 @@ const UnfStockReconciliationCard = () => {
                     {clean && <Alert showIcon type="success" message="Остатки совпадают" />}
                     {latest.differences?.length > 0 && (
                         <Table size="small" rowKey="autopart_id" dataSource={latest.differences}
-                            pagination={{ pageSize: 20, hideOnSinglePage: true }} scroll={{ x: 700 }}
+                            pagination={{ pageSize: 20, hideOnSinglePage: true }} tableLayout="fixed"
                             title={() => <Text strong>Расхождения по остаткам</Text>}
                             columns={[
-                                { title: 'Товар', render: (_, row) => (
-                                    <><Text strong>{row.brand} {row.oem}</Text><br />{row.name}</>
+                                { title: 'Товар', width: '52%', render: (_, row) => (
+                                    <Space direction="vertical" size={0}>
+                                        <OneCCompactText strong value={`${row.brand} ${row.oem}`} />
+                                        <OneCCompactText value={row.name} />
+                                    </Space>
                                 ) },
-                                { title: 'DragonZap', dataIndex: 'dragonzap', width: 110, align: 'right' },
-                                { title: 'УНФ', width: 130, align: 'right',
+                                { title: 'DragonZap', dataIndex: 'dragonzap', width: '16%', align: 'right' },
+                                { title: 'УНФ', width: '16%', align: 'right',
                                     render: (_, row) => (row.in_report ? row.unf : <Text type="secondary">нет в отчёте</Text>) },
-                                { title: 'Разница', width: 100, align: 'right',
+                                { title: 'Разница', width: '16%', align: 'right',
                                     render: (_, row) => {
                                         const diff = row.dragonzap - row.unf;
                                         return <Text type={diff > 0 ? 'warning' : 'danger'}>{diff > 0 ? `+${diff}` : diff}</Text>;
@@ -137,12 +141,14 @@ const UnfStockReconciliationCard = () => {
                     {latest.unmatched?.length > 0 && (
                         <Table size="small" rowKey={(row, index) => `${row.article}:${index}`}
                             dataSource={latest.unmatched}
-                            pagination={{ pageSize: 10, hideOnSinglePage: true }}
+                            pagination={{ pageSize: 10, hideOnSinglePage: true }} tableLayout="fixed"
                             title={() => <Text strong>Строки отчёта УНФ, которым не нашёлся товар</Text>}
                             columns={[
-                                { title: 'Артикул', dataIndex: 'article', width: 160 },
-                                { title: 'Наименование в УНФ', dataIndex: 'name' },
-                                { title: 'Остаток', dataIndex: 'quantity', width: 100, align: 'right' },
+                                { title: 'Артикул', dataIndex: 'article', width: '25%',
+                                    render: (value) => <OneCCompactText value={value} /> },
+                                { title: 'Наименование в УНФ', dataIndex: 'name', width: '57%',
+                                    render: (value) => <OneCCompactText value={value} /> },
+                                { title: 'Остаток', dataIndex: 'quantity', width: '18%', align: 'right' },
                             ]} />
                     )}
                 </Space>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Card, Checkbox, Table, Tag, Typography, message } from 'antd';
+import OneCCompactText from './OneCCompactText';
 
 import { listOneCForeignDocuments, markOneCForeignDocumentReviewed } from '../api/oneC';
 import { describeApiError } from '../utils/apiError';
@@ -62,24 +63,28 @@ const OneCForeignDocuments = () => {
                 loading={loading}
                 dataSource={rows}
                 pagination={{ pageSize: 20, hideOnSinglePage: true }}
-                scroll={{ x: 900 }}
+                tableLayout="fixed"
                 columns={[
-                    { title: 'Сообщение', dataIndex: 'message_no', width: 100 },
-                    { title: 'Тип', dataIndex: 'object_type' },
-                    { title: 'Номер', dataIndex: 'number', width: 140 },
-                    { title: 'Дата', dataIndex: 'document_date', width: 170 },
+                    { title: 'Пакет', dataIndex: 'message_no', width: '9%' },
+                    { title: 'Тип', dataIndex: 'object_type', width: '23%',
+                        render: (value) => <OneCCompactText value={value} /> },
+                    { title: 'Номер', dataIndex: 'number', width: '12%',
+                        render: (value) => <OneCCompactText value={value} /> },
+                    { title: 'Дата', dataIndex: 'document_date', width: '15%',
+                        render: (value) => <OneCCompactText value={value} /> },
                     {
                         title: 'Причина',
                         dataIndex: 'reason',
-                        width: 170,
+                        width: '17%',
                         render: (reason) => (
                             <Tag color={REASONS[reason]?.color}>{REASONS[reason]?.label || reason}</Tag>
                         ),
                     },
-                    { title: 'Файл', dataIndex: 'archive_file', ellipsis: true },
+                    { title: 'Файл', dataIndex: 'archive_file', width: '12%',
+                        render: (value) => <OneCCompactText value={value} title="Архив исходного сообщения" /> },
                     {
                         title: '',
-                        width: 130,
+                        width: '12%',
                         render: (_, row) => (row.reviewed_at
                             ? <Tag color="green">разобран</Tag>
                             : <Button size="small" onClick={() => void markReviewed(row)}>Разобран</Button>),

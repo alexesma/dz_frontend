@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, DatePicker, Popconfirm, Space, Table, Tabs, Typography, message } from 'antd';
+import OneCCompactText from './OneCCompactText';
 import dayjs from 'dayjs';
 import { Link } from 'react-router-dom';
 import {
@@ -65,6 +66,7 @@ function IssueTable({ kind }) {
     const columns = [
         {
             title: 'Документ',
+            width: '18%',
             render: (_, row) => (
                 <Link to={kind === 'supplier'
                     ? `/documents/incoming?openId=${row.document_id}`
@@ -73,12 +75,13 @@ function IssueTable({ kind }) {
                 </Link>
             ),
         },
-        { title: 'Дата', dataIndex: 'date', render: showDate },
+        { title: 'Дата', dataIndex: 'date', width: '14%', render: showDate },
         {
             title: 'Проблема',
+            width: '38%',
             render: (_, row) => (
                 <Space direction="vertical" size={0}>
-                    <Text>{row.reason}</Text>
+                    <OneCCompactText value={row.reason} title="Причина расхождения" />
                     <Text type="secondary">
                         {kind === 'unmatched'
                             ? `Строк: ${row.quantity}`
@@ -89,9 +92,10 @@ function IssueTable({ kind }) {
         },
         {
             title: 'Следующее действие',
+            width: '30%',
             render: (_, row) => (
-                <Space wrap>
-                    <Text>{row.action}</Text>
+                <Space direction="vertical" size={0}>
+                    <OneCCompactText value={row.action} title="Следующее действие" />
                     {kind === 'marking' && row.shortage > 0 && (
                         <Button size="small" loading={retrying === row.document_id}
                             disabled={retrying !== null}
@@ -108,7 +112,7 @@ function IssueTable({ kind }) {
         <Space direction="vertical" style={{ width: '100%' }}>
             <Button loading={loading} onClick={() => load()}>Обновить список</Button>
             <Table rowKey="id" size="small" loading={loading} columns={columns} dataSource={rows}
-                pagination={false} scroll={{ x: 660 }} locale={{ emptyText: 'Расхождений нет' }} />
+                pagination={false} tableLayout="fixed" locale={{ emptyText: 'Расхождений нет' }} />
             {nextId && <Button loading={loading} onClick={() => load(nextId)}>Показать ещё</Button>}
         </Space>
     );
@@ -159,9 +163,8 @@ function ReapplyPanel({ onApplied }) {
         <Space direction="vertical" size={0}>
             <Text>Товар №{state.autopart_id} · заказ {state.customer_order_item_id || '—'}</Text>
             <Text>Себестоимость {state.cost_total ?? '—'} · недостача {state.shortage}</Text>
-            <Text type="secondary">
-                Партии {state.lots.map((lot) => `№${lot.id ?? '—'} × ${lot.quantity}`).join(', ') || '—'}
-            </Text>
+            <OneCCompactText title="Состав партий"
+                value={`Партии ${state.lots.map((lot) => `№${lot.id ?? '—'} × ${lot.quantity}`).join(', ') || '—'}`} />
         </Space>
     );
 
@@ -207,7 +210,7 @@ function ReapplyPanel({ onApplied }) {
             {preview && (
                 <>
                     <Text type="secondary">Номера новых партий в предпросмотре условные. При запуске расчёт повторяется на актуальных остатках.</Text>
-                    <Table size="small" rowKey="item_id" dataSource={changes} scroll={{ x: 650 }}
+                    <Table size="small" rowKey="item_id" dataSource={changes} tableLayout="fixed"
                         locale={{ emptyText: 'Изменений в строках нет' }} columns={[
                             {
                                 title: 'Реализация',

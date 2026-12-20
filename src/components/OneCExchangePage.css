@@ -1,0 +1,76 @@
+.one-c-exchange {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.one-c-exchange .ant-space-item,
+.one-c-exchange .ant-card,
+.one-c-exchange .ant-card-body {
+    min-width: 0;
+}
+
+.one-c-exchange .ant-table {
+    font-size: 13px;
+}
+
+.one-c-exchange .ant-table table {
+    table-layout: fixed;
+    width: 100%;
+}
+
+.one-c-exchange .ant-table-cell {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 6px 8px !important;
+}
+
+.one-c-exchange .ant-table-cell .ant-space-vertical {
+    max-width: 100%;
+    width: 100%;
+}
+
+.one-c-exchange .ant-table-cell .ant-space-item {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.one-c-exchange .ant-table-cell .ant-tag {
+    max-width: 100%;
+    margin-inline-end: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+}
+
+.one-c-detail-text {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    background: none;
+    padding: 0;
+    border: 0;
+    font: inherit;
+    color: #1677ff;
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.one-c-detail-text:hover {
+    text-decoration: underline;
+}
+
+.one-c-detail-text.is-strong {
+    font-weight: 600;
+}
+
+.one-c-detail-body {
+    max-height: 65vh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    line-height: 1.6;
+}
