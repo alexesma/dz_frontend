@@ -125,6 +125,7 @@ export default function OzonProductCard({ row, onClose, writesEnabled, onPhotos,
         <div style={{ height: 16 }} />
         <Descriptions size="small" column={2} bordered title="Цена">
             <Descriptions.Item label="В Ozon">{price ? (price.price ?? '—') : <Spin size="small" />}</Descriptions.Item>
+            <Descriptions.Item label="Цена в нашем прайсе" span={2}>{Number(donor?.own_price) || '—'}</Descriptions.Item>
             <Descriptions.Item label="Розница DragonZap">{Number(donor?.retail_price) || '—'}</Descriptions.Item>
             <Descriptions.Item label="Оптовая цена DragonZap" span={2}>{Number(donor?.wholesale_price) || '—'}</Descriptions.Item>
             {donor && donor.id !== workflow.autopart_id && <Descriptions.Item label="Остаток и цены от" span={2}>
