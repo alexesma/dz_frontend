@@ -1,17 +1,21 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-    Alert, Button, Card, DatePicker, Form, Input, Modal, Popconfirm, Select, Space, Table,
+    Alert, Button, Card, DatePicker, Form, Input, Popconfirm, Select, Space, Table,
     Tabs, Tag, Typography, message,
 } from 'antd';
 import dayjs from 'dayjs';
 import { Link } from 'react-router-dom';
-import { searchAutopartsByOem } from '../api/autoparts';
 import { fetchAllCustomersBrief } from '../api/customers';
 import { getWarehouses } from '../api/storage';
+import LinkOffer from './YandexLinkOffer';
+import YandexProducts from './YandexProducts';
+import YandexMoney from './YandexMoney';
+import YandexReports from './YandexReports';
+import YandexReturns from './YandexReturns';
+import { fail } from './yandexCommon';
 import {
     changeYandexOrder, confirmYandexShipment, getYandexAct, getYandexLabels, getYandexOrders,
-    getYandexShipments, getYandexStatus, linkYandexOffer, saveYandexKey, saveYandexSettings,
-    syncYandex,
+    getYandexShipments, getYandexStatus, saveYandexKey, saveYandexSettings, syncYandex,
 } from '../api/yandex';
 
 const STATUSES = {
@@ -22,15 +26,6 @@ const STATUSES = {
     PARTIALLY_RETURNED: ['Частичный возврат', 'red'], PLACING: ['Оформляется', 'default'],
 };
 const day = (value) => (value ? dayjs(value).format('DD.MM.YYYY') : '—');
-
-const errorText = async (error) => {
-    let data = error.response?.data;
-    if (data instanceof Blob) {
-        try { data = JSON.parse(await data.text()); } catch { data = null; }
-    }
-    return typeof data?.detail === 'string' ? data.detail : 'Не удалось выполнить действие';
-};
-const fail = async (error) => message.error(await errorText(error));
 
 const openPdf = async (request) => {
     try {
@@ -61,38 +56,6 @@ const actionsFor = (row) => {
     }
     return row.status === 'PICKUP'
         ? [['delivered', 'Получен', 'Отметить заказ полученным покупателем?']] : [];
-};
-
-const LinkOffer = ({ offer, onClose, onDone }) => {
-    const [options, setOptions] = useState([]);
-    const [value, setValue] = useState();
-    const search = async (text) => {
-        if (text.trim().length < 3) return;
-        try {
-            const { data } = await searchAutopartsByOem(text.trim(), 30);
-            setOptions(data.map((part) => ({
-                value: part.id, label: `${part.brand} ${part.oem_number} — ${part.name || ''}`,
-            })));
-        } catch (error) {
-            await fail(error);
-        }
-    };
-    const save = async () => {
-        try {
-            await linkYandexOffer({ offer_id: offer, autopart_id: value });
-            onDone();
-        } catch (error) {
-            await fail(error);
-        }
-    };
-    return (
-        <Modal open title={`Карточка для «${offer}»`} onCancel={onClose} onOk={save}
-            okText="Сопоставить" cancelText="Отмена" okButtonProps={{ disabled: !value }}>
-            <Select showSearch filterOption={false} onSearch={search} value={value}
-                onChange={setValue} options={options} style={{ width: '100%' }}
-                placeholder="Начните вводить артикул" />
-        </Modal>
-    );
 };
 
 const Orders = ({ reload }) => {
@@ -350,6 +313,14 @@ const YandexPage = () => {
                     children: <Orders reload={load} /> },
                 { key: 'shipments', label: 'Отгрузки', disabled: !status.configured,
                     children: <Shipments campaigns={status.campaigns} /> },
+                { key: 'products', label: 'Товары, остатки, цены', disabled: !status.configured,
+                    children: <YandexProducts status={status} reload={load} /> },
+                { key: 'money', label: 'Деньги по заказам', disabled: !status.configured,
+                    children: <YandexMoney /> },
+                { key: 'returns', label: 'Возвраты', disabled: !status.configured,
+                    children: <YandexReturns /> },
+                { key: 'reports', label: 'Отчёты', disabled: !status.configured,
+                    children: <YandexReports /> },
                 { key: 'settings', label: 'Настройки',
                     children: <Settings status={status} reload={load} /> },
             ]} />

@@ -16,3 +16,13 @@ export const confirmYandexShipment = (campaign, id) =>
     api.post(`/yandex/shipments/${campaign}/${id}/confirm`, null, { timeout: 90000 });
 export const getYandexAct = (campaign, id) =>
     api.get(`/yandex/shipments/${campaign}/${id}/act`, { responseType: 'blob', timeout: 90000 });
+export const loadYandexOffers = () => api.post('/yandex/offers/load', null, { timeout: 300000 });
+export const getYandexOffers = (params) => api.get('/yandex/offers', { params, timeout: 120000 });
+export const getYandexStockSources = () => api.get('/yandex/stock-sources');
+export const saveYandexStockSettings = (data) => api.put('/yandex/stock-settings', data);
+export const sendYandexStocks = () => api.post('/yandex/stocks/send', null, { timeout: 600000 });
+export const sendYandexPrices = (items) => api.post('/yandex/prices', { items }, { timeout: 120000 });
+export const getYandexMoney = (params) => api.get('/yandex/money', { params, timeout: 300000 });
+export const getYandexReturns = (params) => api.get('/yandex/returns', { params, timeout: 300000 });
+export const orderYandexReport = (data) => api.post('/yandex/reports', data, { timeout: 90000 });
+export const getYandexReport = (id) => api.get(`/yandex/reports/${id}`, { timeout: 90000 });
