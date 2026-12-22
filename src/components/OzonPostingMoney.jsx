@@ -6,6 +6,10 @@ const rub = (value) => (value == null || value === '' || Number(value) === 0
     ? '—' : `${Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ₽`);
 const range = (from, to) => (from == null ? '—' : from === to ? rub(from) : `${rub(from)} – ${rub(to)}`);
 
+// Сначала — как обычно было у этого товара, в скобках — весь разброс по тарифу.
+const forecast = (from, to, fullFrom, fullTo) => (from == null ? range(fullFrom, fullTo)
+    : `${range(from, to)} (${range(fullFrom, fullTo)})`);
+
 // Деньги по отправлению: за сколько продаём, что удержит Ozon и сколько останется.
 const OzonPostingMoney = ({ number }) => {
     const [items, setItems] = useState(null);
@@ -34,16 +38,23 @@ const OzonPostingMoney = ({ number }) => {
                         ? ` ${item.commission_percent}%` : ''}`}>{rub(item.commission)}</Descriptions.Item>
                     <Descriptions.Item label="Эквайринг">{rub(item.acquiring)}</Descriptions.Item>
                     <Descriptions.Item label="Логистика">
-                        {range(item.logistics_min, item.logistics_max)}
+                        {forecast(item.usual_min, item.usual_max,
+                            item.logistics_min, item.logistics_max)}
                     </Descriptions.Item>
                     <Descriptions.Item label="Получим примерно">
-                        <strong>{range(item.payout_min, item.payout_max)}</strong>
+                        <strong>{forecast(item.usual_payout_min, item.usual_payout_max,
+                            item.payout_min, item.payout_max)}</strong>
                     </Descriptions.Item>
-                    <Descriptions.Item label="Наша оптовая">{rub(item.our_price)}</Descriptions.Item>
+                    <Descriptions.Item label="Наша оптовая">
+                        {rub(item.our_price)}
+                        {item.our_price_oem && <Typography.Text type="secondary"> по {item.our_price_oem}</Typography.Text>}
+                    </Descriptions.Item>
                 </Descriptions>
             ))}
             {items?.length > 0 && <Typography.Text type="secondary">
-                Расчёт по действующим тарифам Ozon. Точные удержания появятся в начислениях после доставки.
+                Перед скобками — по вашим прошлым продажам этого товара, в скобках — весь разброс
+                по тарифу Ozon. Если продаж ещё не было, показан только тариф. Точные удержания
+                появятся в начислениях после доставки.
             </Typography.Text>}
         </div>
     );
