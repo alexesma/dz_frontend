@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, DatePicker, Input, Space, Table, Tag, Typography, message } from 'antd';
+import {
+    Alert, Button, DatePicker, Input, Segmented, Space, Table, Tag, Typography, message,
+} from 'antd';
 import dayjs from 'dayjs';
 import { getOzonOrderMoney, syncOzonRecords } from '../api/ozon';
 
@@ -12,8 +14,22 @@ const STATES = {
     waiting: { label: 'Ещё не начислено', color: 'gold' },
     none: { label: 'Начислений нет', color: 'default' },
 };
+const VIEWS = [
+    { value: 'sold', label: 'Проданные', states: ['accrued'] },
+    { value: 'waiting', label: 'Ждём начисления', states: ['waiting'] },
+    { value: 'loss', label: 'Отмены и долги', states: ['debt', 'none'] },
+    { value: 'all', label: 'Все', states: Object.keys(STATES) },
+];
 const errorText = (error) => (typeof error.response?.data?.detail === 'string'
     ? error.response.data.detail : 'Не удалось получить начисления');
+
+const Line = ({ label, value, total }) => (
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '3px 0',
+        fontWeight: total ? 600 : 400, borderTop: total ? '1px solid #d9d9d9' : 0 }}>
+        <span>{label}</span>
+        <span style={{ whiteSpace: 'nowrap' }}>{rub(value)}</span>
+    </div>
+);
 
 // По каждой позиции заказа: сколько начислил Ozon; расклад — по клику на строку.
 const OzonOrderMoney = () => {
@@ -21,6 +37,7 @@ const OzonOrderMoney = () => {
     const [data, setData] = useState(null);
     const [search, setSearch] = useState('');
     const [busy, setBusy] = useState('');
+    const [view, setView] = useState('sold');
 
     const load = useCallback(async () => {
         setBusy('load');
@@ -64,6 +81,8 @@ const OzonOrderMoney = () => {
     }, [data, search]);
     const sum = (state, field) => rows.filter((row) => row.state === state)
         .reduce((total, row) => total + (row[field] || 0), 0);
+    const shown = rows.filter((row) => VIEWS.find((item) => item.value === view)
+        .states.includes(row.state));
 
     return (
         <Space direction="vertical" style={{ width: '100%' }}>
@@ -79,41 +98,49 @@ const OzonOrderMoney = () => {
                 message={`Начисления не загружены за ${data.missing_days.length} дн. — суммы могут быть неполными`} />}
             <Space wrap size="large">
                 <span>Начислено: <strong>{rub(sum('accrued', 'total'))}</strong></span>
-                <span>Мы должны: <strong>{rub(-sum('debt', 'total'))}</strong></span>
+                <span>Мы должны: <strong>{rub(Math.abs(sum('debt', 'total')))}</strong></span>
                 <span>Ждём начислений по заказам на <strong>{rub(sum('waiting', 'order_amount'))}</strong></span>
             </Space>
-            <Table size="small" rowKey="key" loading={busy === 'load'} dataSource={rows}
-                scroll={{ x: 1000 }} pagination={{ pageSize: 50, showSizeChanger: false, hideOnSinglePage: true }}
+            <Segmented value={view} onChange={setView}
+                options={VIEWS.map(({ value, label }) => ({ value, label }))} />
+            <Table size="small" rowKey="key" loading={busy === 'load'} dataSource={shown}
+                tableLayout="fixed" pagination={{ pageSize: 50, showSizeChanger: false, hideOnSinglePage: true }}
                 columns={[
-                    { title: 'Заказ', dataIndex: 'posting_number', width: 190, render: (value, row) => (
+                    { title: 'Заказ', dataIndex: 'posting_number', width: '30%', render: (value, row) => (
                         <div><Typography.Text copyable>{value}</Typography.Text>
                             <div><Typography.Text type="secondary">{day(row.date)}</Typography.Text></div></div>
                     ) },
-                    { title: 'Позиция', dataIndex: 'offer_id', width: 280, render: (value, row) => (
-                        <div>{value}<div><Typography.Text type="secondary">{row.name}</Typography.Text></div></div>
+                    { title: 'Позиция', dataIndex: 'offer_id', render: (value, row) => (
+                        <div style={{ overflowWrap: 'anywhere' }}>
+                            {value}{row.quantity > 1 && <strong> × {row.quantity}</strong>}
+                            <div><Typography.Text type="secondary" ellipsis={{ tooltip: row.name }}
+                                style={{ width: '100%' }}>{row.name}</Typography.Text></div>
+                        </div>
                     ) },
-                    { title: 'Шт.', dataIndex: 'quantity', width: 60 },
-                    { title: 'Цена в заказе', dataIndex: 'order_amount', width: 120, align: 'right', render: rub },
-                    { title: 'Начислено', dataIndex: 'total', width: 120, align: 'right',
+                    { title: 'Получили', dataIndex: 'total', width: '24%', align: 'right',
                         sorter: (a, b) => (a.total || 0) - (b.total || 0),
-                        render: (value) => <strong>{rub(value)}</strong> },
-                    { title: '', dataIndex: 'state', width: 160,
-                        filters: Object.entries(STATES).map(([value, item]) => ({ value, text: item.label })),
-                        onFilter: (value, row) => row.state === value,
-                        render: (value) => <Tag color={STATES[value].color}>{STATES[value].label}</Tag> },
+                        render: (value, row) => <Space direction="vertical" size={2} align="end">
+                            {row.state !== 'waiting' && <strong>{rub(value)}</strong>}
+                            <Tag color={STATES[row.state].color} style={{ marginInlineEnd: 0, whiteSpace: 'normal' }}>
+                                {STATES[row.state].label}</Tag>
+                        </Space> },
                 ]}
                 expandable={{
-                    rowExpandable: (row) => row.lines.length > 0,
-                    expandedRowRender: (row) => <Table size="small" pagination={false}
-                        rowKey={(line) => `${line.date}-${line.label}-${line.amount}`} dataSource={row.lines}
-                        columns={[
-                            { title: 'Дата', dataIndex: 'date', width: 120, render: day },
-                            { title: 'За что', dataIndex: 'label' },
-                            { title: 'Сумма', dataIndex: 'amount', width: 140, align: 'right', render: rub },
-                        ]} />,
+                    expandedRowRender: (row) => <div style={{ maxWidth: 520 }}>
+                        {row.state === 'waiting' && <div style={{ marginBottom: 4 }}>
+                            Заказ на {rub(row.order_amount)}. Продажу Ozon начислит после доставки;
+                            {row.lines.length ? ' пока списано:' : ' списаний пока нет.'}
+                        </div>}
+                        {row.status === 'cancelled' && <div style={{ marginBottom: 4 }}>
+                            Заказ на {rub(row.order_amount)} отменён.
+                        </div>}
+                        {row.lines.map((line) => <Line key={line.label} label={line.label} value={line.amount} />)}
+                        {row.lines.length > 0 && <Line total value={row.total}
+                            label={row.state === 'waiting' ? 'Итого списано' : 'Итого получили'} />}
+                    </div>,
                 }} />
             <Typography.Text type="secondary">
-                «Начислено» — сколько Ozon записал на ваш счёт за позицию; деньги приходят общими выплатами
+                «Получили» — сколько Ozon записал на ваш счёт за позицию после всех удержаний; деньги приходят общими выплатами
                 за период. Общие расходы без привязки к товару сюда не входят.
             </Typography.Text>
         </Space>
