@@ -35,6 +35,7 @@ import { Link } from 'react-router-dom';
 import DocumentNumberingCard from './DocumentNumberingCard';
 import OneCForeignDocuments from './OneCForeignDocuments';
 import OneCOperatorWorkspace from './OneCOperatorWorkspace';
+import OneCODataReconciliation from './OneCODataReconciliation';
 import OneCCompactText from './OneCCompactText';
 import UnfStockReconciliationCard from './UnfStockReconciliationCard';
 import './OneCExchangePage.css';
@@ -1248,6 +1249,8 @@ const OneCExchangePage = () => {
                         для существующей настройки «Обмен с сайтом».
                     </Paragraph>
                 </Card>
+
+                <OneCODataReconciliation />
 
                 <Card title="Единая карточка обмена">
                     <Alert showIcon type="info" style={{ marginBottom: 16 }}
