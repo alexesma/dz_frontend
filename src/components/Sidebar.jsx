@@ -74,6 +74,7 @@ const NAVIGATION_SEARCH_ITEMS = [
     { path: '/api-services', title: 'API сервисы', section: 'Интеграции', keywords: 'tiss тисс поставщик предложения заказы', roles: ['admin'] },
     { path: '/emex', title: 'Emex Supplier', section: 'Интеграции', keywords: 'эмекс заказы прайс инвойсы', roles: ['admin'] },
     { path: '/ozon', title: 'Ozon Seller', section: 'Интеграции', keywords: 'озон маркетплейс остатки возвраты начисления', roles: ['admin'] },
+    { path: '/yandex', title: 'Яндекс Маркет', section: 'Интеграции', keywords: 'яндекс маркет маркетплейс заказы fbs dbs ярлыки отгрузки', roles: ['admin'] },
     { path: '/documents/1c', title: 'Обмен с 1С', section: 'Документы', keywords: 'интеграция выгрузка загрузка синхронизация', roles: ['admin'] },
     { path: '/providers', title: 'Поставщики', section: 'Контрагенты', keywords: 'прайсы закупки инн реквизиты объединение' },
     { path: '/customers', title: 'Клиенты', section: 'Контрагенты', keywords: 'покупатели опт розница инн реквизиты объединение' },
@@ -193,6 +194,7 @@ const Sidebar = () => {
         if (path.startsWith('/api-services')) return 'api-services';
         if (path.startsWith('/emex')) return 'emex';
         if (path.startsWith('/ozon')) return 'ozon';
+        if (path.startsWith('/yandex')) return 'yandex';
         if (path.startsWith('/documents/1c')) return 'documents-1c';
         if (path.startsWith('/customer-orders')) return 'customer-orders';
         if (path.startsWith('/providers') || path.startsWith('/provider-configs')) return '4';
@@ -382,6 +384,11 @@ const Sidebar = () => {
             {user.role === 'admin' && (
                 <Menu.Item key="ozon" icon={<CloudSyncOutlined />}>
                     <Link to="/ozon">Ozon Seller</Link>
+                </Menu.Item>
+            )}
+            {user.role === 'admin' && (
+                <Menu.Item key="yandex" icon={<CloudSyncOutlined />}>
+                    <Link to="/yandex">Яндекс Маркет</Link>
                 </Menu.Item>
             )}
             {user.role === 'admin' && (

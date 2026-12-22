@@ -1,0 +1,18 @@
+import api from '../api';
+
+export const getYandexStatus = () => api.get('/yandex/status');
+export const saveYandexKey = (key) => api.put('/yandex/key', { key }, { timeout: 90000 });
+export const saveYandexSettings = (data) => api.put('/yandex/settings', data);
+export const syncYandex = () => api.post('/yandex/sync', null, { timeout: 300000 });
+export const getYandexOrders = (params) => api.get('/yandex/orders', { params });
+export const changeYandexOrder = (id, action) =>
+    api.post(`/yandex/orders/${id}/${action}`, null, { timeout: 90000 });
+export const linkYandexOffer = (data) => api.put('/yandex/offers', data);
+export const getYandexLabels = (id) =>
+    api.get(`/yandex/orders/${id}/labels`, { responseType: 'blob', timeout: 90000 });
+export const getYandexShipments = (campaign, params) =>
+    api.get(`/yandex/shipments/${campaign}`, { params, timeout: 90000 });
+export const confirmYandexShipment = (campaign, id) =>
+    api.post(`/yandex/shipments/${campaign}/${id}/confirm`, null, { timeout: 90000 });
+export const getYandexAct = (campaign, id) =>
+    api.get(`/yandex/shipments/${campaign}/${id}/act`, { responseType: 'blob', timeout: 90000 });
