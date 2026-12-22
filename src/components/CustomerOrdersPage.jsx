@@ -71,7 +71,7 @@ const readFilters = (searchParams) => {
     const dateFrom = searchParams.get('date_from');
     const dateTo = searchParams.get('date_to');
     return {
-        customerGroup: ['all', 'Retail'].includes(searchParams.get('customer_group'))
+        customerGroup: ['all', 'Retail', 'Ozon'].includes(searchParams.get('customer_group'))
             ? searchParams.get('customer_group') : 'Wholesale',
         customerId: Number(searchParams.get('customer_id')) || null,
         supplierIds: (searchParams.get('supplier_ids') || '').split(',')
@@ -201,8 +201,7 @@ const CustomerOrdersPage = () => {
     const buildBaseParams = useCallback((activeFilters) => {
         const params = {};
         if (activeFilters.customerGroup !== 'all') {
-            params.customer_group = activeFilters.customerGroup === 'Retail'
-                ? 'retail' : 'wholesale';
+            params.customer_group = activeFilters.customerGroup.toLowerCase();
         }
         if (activeFilters.customerId) {
             params.customer_id = activeFilters.customerId;
@@ -258,8 +257,8 @@ const CustomerOrdersPage = () => {
 
     useEffect(() => {
         let cancelled = false;
-        const group = appliedFilters.customerGroup === 'all' ? undefined
-            : appliedFilters.customerGroup === 'Retail' ? 'retail' : 'wholesale';
+        const group = ['all', 'Ozon'].includes(appliedFilters.customerGroup) ? undefined
+            : appliedFilters.customerGroup.toLowerCase();
         const timer = window.setTimeout(() => getCustomersSummary({
             page: 1, page_size: 50, customer_group: group,
             ...(customerSearch.trim() ? { search: customerSearch.trim() } : {}),
@@ -1023,8 +1022,9 @@ const CustomerOrdersPage = () => {
                     }}
                     options={[
                         { value: 'Wholesale', label: 'Оптовые клиенты' },
-                        { value: 'all', label: 'Все клиенты' },
+                        { value: 'Ozon', label: 'OZON FBS' },
                         { value: 'Retail', label: 'Розничные клиенты' },
+                        { value: 'all', label: 'Все клиенты' },
                     ]}
                 />
                 <RangePicker

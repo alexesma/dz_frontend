@@ -53,7 +53,9 @@ export default function OzonLabelPreview({ selection, onClose }) {
         async function render() {
             const { data } = await selection.load();
             if (!active) return;
-            setPdfUrl(objectUrl(data));
+            // несколько отправлений печатаются одним заданием
+            const files = Array.isArray(data) ? data : [data];
+            if (files.length === 1) setPdfUrl(objectUrl(files[0]));
             const [pdfjs, worker] = await Promise.all([
                 // legacy-сборка: обычная требует самых свежих функций браузера.
                 import('pdfjs-dist/legacy/build/pdf.mjs'),
@@ -61,26 +63,29 @@ export default function OzonLabelPreview({ selection, onClose }) {
             ]);
             if (!active) return;
             pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-            const bytes = await data.arrayBuffer();
-            if (!active) return;
-            documentTask = pdfjs.getDocument({ data: bytes, isEvalSupported: false });
-            const pdf = await documentTask.promise;
             const rendered = [];
-            for (let number = 1; number <= pdf.numPages && active; number += 1) {
-                const page = await pdf.getPage(number);
-                const { width, height } = page.getViewport({ scale: 1 });
-                const viewport = page.getViewport({ scale: 4 });
-                const canvas = document.createElement('canvas');
-                canvas.width = Math.ceil(viewport.width);
-                canvas.height = Math.ceil(viewport.height);
-                await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-                const image = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-                canvas.width = 0;
-                canvas.height = 0;
-                page.cleanup();
+            for (const file of files) {
                 if (!active) return;
-                if (!image) throw new Error('Не удалось подготовить изображение этикетки.');
-                rendered.push({ width, height, url: objectUrl(image) });
+                const bytes = await file.arrayBuffer();
+                if (!active) return;
+                documentTask = pdfjs.getDocument({ data: bytes, isEvalSupported: false });
+                const pdf = await documentTask.promise;
+                for (let number = 1; number <= pdf.numPages && active; number += 1) {
+                    const page = await pdf.getPage(number);
+                    const { width, height } = page.getViewport({ scale: 1 });
+                    const viewport = page.getViewport({ scale: 4 });
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.ceil(viewport.width);
+                    canvas.height = Math.ceil(viewport.height);
+                    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+                    const image = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+                    canvas.width = 0;
+                    canvas.height = 0;
+                    page.cleanup();
+                    if (!active) return;
+                    if (!image) throw new Error('Не удалось подготовить изображение этикетки.');
+                    rendered.push({ width, height, url: objectUrl(image) });
+                }
             }
             if (active) setPages(rendered);
         }

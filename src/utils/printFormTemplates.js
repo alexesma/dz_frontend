@@ -102,6 +102,17 @@ export const PRINT_FORM_CATALOG = {
             field('quantity', 'quantity', 30, 19, 25, 5, 10, true),
             barcode(3, 29)],
     },
+    ozon_item: {
+        title: 'Наша этикетка на товар Ozon',
+        fields: ['name', 'offer_id', 'quantity', 'last4', 'posting_number', 'barcode'],
+        sample: { name: 'Стаканы свечного колодца (комплект 4 шт) Great Wall',
+            offer_id: 'DRAGONZAP1003011E00', quantity: 1, last4: '6972',
+            posting_number: '0113138649-0380-2', barcode: 'DRAGONZAP1003011E00' },
+        blocks: [field('name', 'name', 3, 2, 52, 15, 9),
+            field('offer', 'offer_id', 3, 19, 52, 7, 11, true),
+            { ...field('quantity', 'quantity', 3, 28, 28, 9, 16, true), text: 'Кол-во: ' },
+            field('tail', 'last4', 33, 28, 22, 9, 18, true)],
+    },
     stock_order_box: {
         title: 'Этикетка коробки складского заказа',
         fields: ['customer_name', 'stock_order_id', 'box_number',
@@ -169,7 +180,9 @@ export function buildCustomLabelDocument(form, items, title) {
             const style = `left:${block.x}mm;top:${block.y}mm;`
                 + `width:${block.width}mm;height:${block.height}mm;`
                 + `font-size:${block.font_size}pt;`
-                + `font-weight:${block.bold ? 700 : 400};text-align:${block.align};`;
+                + `font-weight:${block.bold ? 700 : 400};text-align:${block.align};`
+                // длинное название Ozon переносится, а не обрезается
+                + (block.field === 'name' && form.key === 'ozon_item' ? 'white-space:normal;' : '');
             const value = block.field ? getFieldValue(item, block.field) : '';
             if (block.kind === 'barcode') {
                 const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
