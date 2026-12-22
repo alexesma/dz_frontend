@@ -1,14 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Input, Space, Table, Tag, Typography } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
-import { getYandexBatch, getYandexLabels, scanYandexBatch } from '../api/yandex';
 import OzonLabelPreview from './OzonLabelPreview';
-import YandexRunPanel from './YandexRunPanel';
+import MarketRunPanel from './MarketRunPanel';
 
 const errorText = (error) => error.response?.data?.detail || 'Не удалось выполнить операцию';
 
 // Свод по деталям: взять всё одним заходом, затем сканировать по штуке.
-const YandexBatchPage = () => {
+const MarketBatchPage = ({ market }) => {
     const [batch, setBatch] = useState({ items: [], without_order: [] });
     const [loading, setLoading] = useState(true);
     const [code, setCode] = useState('');
@@ -19,27 +18,41 @@ const YandexBatchPage = () => {
     const input = useRef(null);
     const queue = useRef(Promise.resolve());
 
-    const load = useCallback(() => getYandexBatch()
+    const load = useCallback(() => market.batch()
         .then(({ data }) => setBatch(data))
         .catch((failure) => setError(errorText(failure)))
-        .finally(() => setLoading(false)), []);
+        .finally(() => setLoading(false)), [market]);
 
     useEffect(() => { load(); }, [load]);
 
-    const openLabel = (number) => setLabel({
-        title: `Ярлык · ${number}`,
-        filename: `yandex-${number}.pdf`,
-        load: () => getYandexLabels(number),
-    });
+    const openLabel = async (number) => {
+        try {
+            await market.printOrder(number, setLabel);
+        } catch (failure) {
+            setError(`${number}: ${errorText(failure)}`);
+        }
+    };
+
+    const retry = async (number) => {
+        try {
+            await market.confirm(number);
+            setError('');
+            if (autoLabel) await openLabel(number);
+        } catch (failure) {
+            setError(`${number}: ${errorText(failure)}`);
+        }
+        await load();
+        input.current?.focus();
+    };
 
     // Сканер шлёт коды быстрее, чем отвечает сервер: обрабатываем по очереди.
     const mark = (payload, value) => {
         queue.current = queue.current.then(async () => {
             try {
-                const { data } = await scanYandexBatch(payload);
+                const { data } = await market.scan(payload);
                 setError('');
                 setHistory((rows) => [{ ...data, code: value, key: `${Date.now()}` }, ...rows].slice(0, 30));
-                if (data.packed && autoLabel) openLabel(data.posting_number);
+                if (data.packed && !data.warning && autoLabel) openLabel(data.posting_number);
             } catch (failure) {
                 setError(`${value}: ${errorText(failure)}`);
             }
@@ -62,24 +75,19 @@ const YandexBatchPage = () => {
     return (
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
             <Space wrap>
-                <Typography.Title level={4} style={{ margin: 0 }}>Сборка Яндекс</Typography.Title>
+                <Typography.Title level={4} style={{ margin: 0 }}>{market.title}</Typography.Title>
                 <Button icon={<ReloadOutlined />} onClick={load}>Обновить</Button>
                 <Typography.Text type="secondary">Осталось собрать: {total - picked} шт.</Typography.Text>
             </Space>
-            <YandexRunPanel newCount={new Set((batch.sheet || []).map((row) => row.posting_number)).size}
-                onChanged={load}
-                onLabels={(files) => setLabel({
-                    title: `Ярлыки Маркета · ${files.length}`,
-                    filename: 'yandex-labels.pdf',
-                    load: async () => ({ data: files }),
-                })} />
+            <MarketRunPanel market={market} onChanged={load} preview={setLabel}
+                newCount={new Set((batch.sheet || []).map((row) => row.posting_number)).size} />
             <Card size="small">
                 <Input ref={input} autoFocus size="large" value={code} onPressEnter={scan}
                     onChange={(event) => setCode(event.target.value)}
-                    placeholder="Отсканируйте деталь или введите артикул и нажмите Enter" />
+                    placeholder="Отсканируйте деталь или код маркировки, или введите артикул и нажмите Enter" />
                 <Checkbox style={{ marginTop: 8 }} checked={autoLabel}
                     onChange={(event) => setAutoLabel(event.target.checked)}>
-                    Сразу открывать ярлык заказа
+                    {market.autoLabel}
                 </Checkbox>
             </Card>
             {error && <Alert showIcon type="error" message={error} />}
@@ -87,10 +95,16 @@ const YandexBatchPage = () => {
                 message={`Заказ ${last.posting_number}: ${last.packed ? 'собрано и упаковано'
                     : last.complete ? 'собрано' : 'деталь учтена, нужны ещё'}`}
                 description={last.warning}
-                action={last.packed && <Button onClick={() => openLabel(last.posting_number)}>Ярлык</Button>} />}
+                action={last.packed && <Button onClick={() => openLabel(last.posting_number)}>{market.labelButton}</Button>} />}
             {batch.without_order.length > 0 && <Alert showIcon type="warning"
                 message={`Без складского заказа: ${batch.without_order.length}`}
-                description={`${batch.without_order.slice(0, 10).join(', ')}. Откройте «Яндекс Маркет» → «Заказы»: там видна причина.`} />}
+                description={`${batch.without_order.slice(0, 10).join(', ')}. Откройте ${market.orders}: там видна причина.`} />}
+            {(batch.awaiting || []).map((row) => <Alert key={row.posting_number} showIcon type="warning"
+                message={row.have < row.need
+                    ? `Заказ ${row.posting_number}: отсканируйте код маркировки (${row.have} из ${row.need})`
+                    : `Заказ ${row.posting_number}: собран, но ${market.name} ещё не принял сборку`}
+                action={row.have >= row.need && <Button size="small"
+                    onClick={() => retry(row.posting_number)}>Передать ещё раз</Button>} />)}
             <Table size="small" rowKey="autopart_id" loading={loading} pagination={false}
                 dataSource={batch.items} locale={{ emptyText: 'Собирать нечего' }}
                 expandable={{ expandedRowRender: (row) => row.postings.map((posting) => (
@@ -116,7 +130,7 @@ const YandexBatchPage = () => {
                 {history.map((row) => <div key={row.key}>
                     {row.code} → {row.posting_number}{' '}
                     {row.packed && <Button type="link" size="small"
-                        onClick={() => openLabel(row.posting_number)}>ярлык</Button>}
+                        onClick={() => openLabel(row.posting_number)}>{market.labelButton.toLowerCase()}</Button>}
                 </div>)}
             </Card>}
             {label && <OzonLabelPreview selection={label} onClose={() => {
@@ -127,4 +141,4 @@ const YandexBatchPage = () => {
     );
 };
 
-export default YandexBatchPage;
+export default MarketBatchPage;

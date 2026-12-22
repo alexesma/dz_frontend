@@ -75,7 +75,9 @@ const NAVIGATION_SEARCH_ITEMS = [
     { path: '/emex', title: 'Emex Supplier', section: 'Интеграции', keywords: 'эмекс заказы прайс инвойсы', roles: ['admin'] },
     { path: '/ozon', title: 'Ozon Seller', section: 'Интеграции', keywords: 'озон маркетплейс остатки возвраты начисления', roles: ['admin'] },
     { path: '/customer-orders/stock/yandex', title: 'Сборка Яндекс', section: 'Заказы', keywords: 'яндекс маркет скан лист этикетки', roles: ['admin'] },
+    { path: '/customer-orders/stock/wb', title: 'Сборка WB', section: 'Заказы', keywords: 'wildberries вб скан лист стикеры маркировка', roles: ['admin'] },
     { path: '/yandex', title: 'Яндекс Маркет', section: 'Интеграции', keywords: 'яндекс маркет маркетплейс заказы fbs dbs ярлыки отгрузки', roles: ['admin'] },
+    { path: '/wildberries', title: 'Wildberries', section: 'Интеграции', keywords: 'вайлдберриз wb вб маркетплейс заказы fbs стикеры поставки', roles: ['admin'] },
     { path: '/documents/1c', title: 'Обмен с 1С', section: 'Документы', keywords: 'интеграция выгрузка загрузка синхронизация', roles: ['admin'] },
     { path: '/providers', title: 'Поставщики', section: 'Контрагенты', keywords: 'прайсы закупки инн реквизиты объединение' },
     { path: '/customers', title: 'Клиенты', section: 'Контрагенты', keywords: 'покупатели опт розница инн реквизиты объединение' },
@@ -187,6 +189,7 @@ const Sidebar = () => {
         if (path.startsWith('/customer-orders/receipts')) return 'supplier-receipts';
         if (path === '/customer-orders/stock/ozon') return 'ozon-batch';
         if (path === '/customer-orders/stock/yandex') return 'yandex';
+        if (path === '/customer-orders/stock/wb') return 'wildberries';
         if (path.startsWith('/customer-orders/stock')) return 'stock-orders';
         if (path.startsWith('/documents/incoming')) return 'documents-incoming';
         if (path.startsWith('/documents/corrections')) return 'documents-corrections';
@@ -197,6 +200,7 @@ const Sidebar = () => {
         if (path.startsWith('/emex')) return 'emex';
         if (path.startsWith('/ozon')) return 'ozon';
         if (path.startsWith('/yandex')) return 'yandex';
+        if (path.startsWith('/wildberries')) return 'wildberries';
         if (path.startsWith('/documents/1c')) return 'documents-1c';
         if (path.startsWith('/customer-orders')) return 'customer-orders';
         if (path.startsWith('/providers') || path.startsWith('/provider-configs')) return '4';
@@ -391,6 +395,11 @@ const Sidebar = () => {
             {user.role === 'admin' && (
                 <Menu.Item key="yandex" icon={<CloudSyncOutlined />}>
                     <Link to="/yandex">Яндекс Маркет</Link>
+                </Menu.Item>
+            )}
+            {user.role === 'admin' && (
+                <Menu.Item key="wildberries" icon={<CloudSyncOutlined />}>
+                    <Link to="/wildberries">Wildberries</Link>
                 </Menu.Item>
             )}
             {user.role === 'admin' && (

@@ -48,7 +48,9 @@ import OutgoingCustomerDocumentsPage from './components/OutgoingCustomerDocument
 import DiadocPage from './components/DiadocPage';
 import OzonSellerPage from './components/OzonSellerPage';
 import YandexPage from './components/YandexPage';
-import YandexBatchPage from './components/YandexBatchPage';
+import MarketBatchPage from './components/MarketBatchPage';
+import WbPage from './components/WbPage';
+import { WB, YANDEX } from './utils/marketplaces';
 import ApiServicesPage from './components/ApiServicesPage';
 import EmexPage from './components/EmexPage';
 import OneCExchangePage from './components/OneCExchangePage';
@@ -205,7 +207,8 @@ const AppRoutes = () => (
         <Route path="/customer-orders/:orderId" element={<RequireAuth><CustomerOrderDetailPage /></RequireAuth>} />
         <Route path="/customer-orders/stock" element={<RequireAuth><CustomerOrderAssemblyPage /></RequireAuth>} />
         <Route path="/customer-orders/stock/ozon" element={<RequireAuth><OzonBatchPage /></RequireAuth>} />
-        <Route path="/customer-orders/stock/yandex" element={<RequireAdmin><YandexBatchPage /></RequireAdmin>} />
+        <Route path="/customer-orders/stock/yandex" element={<RequireAdmin><MarketBatchPage key="yandex" market={YANDEX} /></RequireAdmin>} />
+        <Route path="/customer-orders/stock/wb" element={<RequireAdmin><MarketBatchPage key="wb" market={WB} /></RequireAdmin>} />
         <Route path="/customer-orders/stock/scan" element={<RequireAuth><StockOrdersPage /></RequireAuth>} />
         <Route path="/customer-orders/receipts" element={<RequireAuth><SupplierReceiptsPage /></RequireAuth>} />
         <Route path="/customer-orders/suppliers" element={<RequireAuth><CustomerSupplierOrdersPage /></RequireAuth>} />
@@ -219,6 +222,7 @@ const AppRoutes = () => (
         <Route path="/api-services" element={<RequireAdmin><ApiServicesPage /></RequireAdmin>} />
         <Route path="/ozon" element={<RequireAdmin><OzonSellerPage /></RequireAdmin>} />
         <Route path="/yandex" element={<RequireAdmin><YandexPage /></RequireAdmin>} />
+        <Route path="/wildberries" element={<RequireAdmin><WbPage /></RequireAdmin>} />
         <Route path="/documents/1c" element={<RequireAdmin><OneCExchangePage /></RequireAdmin>} />
         <Route path="/trips" element={<RequireAuth><TripsPage /></RequireAuth>} />
 

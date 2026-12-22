@@ -23,7 +23,10 @@ export async function loadYandexLabels(numbers) {
     return { files: files.map((file) => file.data), failed };
 }
 
-export function yandexSheetHtml(rows) {
+export function yandexSheetHtml(rows, {
+    title = 'Лист сборки Яндекс Маркет', market = 'Маркете', tailTitle = '4 цифры',
+    tail = (row) => orderTail(row.posting_number),
+} = {}) {
     const body = rows.map((row) => `<tr>
         <td>${escapeHtml(row.posting_number)}</td>
         <td>${row.image ? `<img src="${escapeHtml(row.image)}" alt="">` : ''}</td>
@@ -31,8 +34,8 @@ export function yandexSheetHtml(rows) {
         <td>${escapeHtml(row.offer_id)}<div class="article">${escapeHtml(row.article)}</div></td>
         <td class="big">${row.quantity}</td>
         <td class="place">${escapeHtml(row.place || '—')}</td>
-        <td class="tail">${escapeHtml(orderTail(row.posting_number))}</td></tr>`).join('');
-    return `<!doctype html><meta charset="utf-8"><title>Лист сборки Яндекс</title>
+        <td class="tail">${escapeHtml(tail(row))}</td></tr>`).join('');
+    return `<!doctype html><meta charset="utf-8"><title>${escapeHtml(title)}</title>
         <style>
             @page { size: A4 landscape; margin: 8mm; }
             body { font-family: Arial, sans-serif; margin: 0; }
@@ -46,9 +49,9 @@ export function yandexSheetHtml(rows) {
             .place { font-weight: 700; }
             .tail { font-size: 22pt; font-weight: 700; text-align: center; white-space: nowrap; }
         </style>
-        <h3>Лист сборки Яндекс Маркет · ${new Date().toLocaleString('ru-RU')}</h3>
-        <table><thead><tr><th>Заказ</th><th>Фото</th><th>Наименование на Маркете</th>
-        <th>Артикул Маркета / собираем</th><th>Кол-во</th><th>Место</th><th>4 цифры</th></tr></thead>
+        <h3>${escapeHtml(title)} · ${new Date().toLocaleString('ru-RU')}</h3>
+        <table><thead><tr><th>Заказ</th><th>Фото</th><th>Наименование</th>
+        <th>Артикул на ${escapeHtml(market)} / собираем</th><th>Кол-во</th><th>Место</th><th>${escapeHtml(tailTitle)}</th></tr></thead>
         <tbody>${body}</tbody></table>
         <script>window.onload = () => { window.focus(); window.print(); };</script>`;
 }

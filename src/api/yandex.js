@@ -33,3 +33,5 @@ export const getYandexRuns = () => api.get('/yandex/batch/runs');
 export const getYandexRun = (id) => api.get(`/yandex/batch/runs/${id}`);
 export const reportYandexNotFound = (id) =>
     api.post(`/yandex/batch/orders/${id}/not-found`, null, { timeout: 90000 });
+export const confirmYandexOrder = (id) =>
+    api.post(`/yandex/batch/orders/${id}/confirm`, null, { timeout: 90000 });

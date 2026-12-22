@@ -1,25 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Button, Card, Modal, Popconfirm, Select, Space, Table, message } from 'antd';
 import { PrinterOutlined } from '@ant-design/icons';
-import { getYandexRun, getYandexRuns, reportYandexNotFound, runYandexBatch } from '../api/yandex';
 import { buildCustomLabelDocument, freshDefaultForm, usePrintForm } from '../utils/printFormTemplates';
-import { loadYandexLabels, orderTail, yandexSheetHtml } from '../utils/yandexAssembly';
 import { fail } from './yandexCommon';
 
 // Запуск «всё сразу» и повторная печать прошлых запусков.
-const YandexRunPanel = ({ newCount, onChanged, onLabels }) => {
+const MarketRunPanel = ({ market, newCount, onChanged, preview }) => {
     const [runs, setRuns] = useState([]);
     const [run, setRun] = useState(null);
     const [busy, setBusy] = useState('');
     const [problems, setProblems] = useState([]);
     const itemForm = usePrintForm('ozon_item');
 
-    const loadRuns = () => getYandexRuns().then(({ data }) => setRuns(data)).catch(fail);
+    const loadRuns = () => market.runs().then(({ data }) => setRuns(data)).catch(fail);
     useEffect(() => { loadRuns(); }, []);
 
     const openRun = async (id) => {
         try {
-            const { data } = await getYandexRun(id);
+            const { data } = await market.run(id);
             setRun(data);
         } catch (error) {
             await fail(error);
@@ -41,29 +39,30 @@ const YandexRunPanel = ({ newCount, onChanged, onLabels }) => {
     const printOwn = () => openWindow(buildCustomLabelDocument(
         itemForm || freshDefaultForm('ozon_item'),
         run.labels.map((row) => ({
-            ...row, barcode: row.oem_number, last4: orderTail(row.posting_number),
+            ...row, barcode: row.oem_number, last4: market.tail(row),
         })),
-        'Этикетки на товары Яндекс Маркета',
+        'Этикетки на товары',
     ));
 
     const printMarket = async () => {
         setBusy('labels');
-        const numbers = [...new Set(run.sheet.filter((row) => row.assembled)
-            .map((row) => row.posting_number))];
-        const { files, failed } = await loadYandexLabels(numbers);
-        if (files.length) onLabels(files);
-        if (failed.length) message.warning(`Маркет пока не отдал ярлык: ${failed.join(', ')}. Повторите чуть позже.`);
+        try {
+            const failed = await market.printRun(run.sheet, preview);
+            if (failed.length) message.warning(`${market.name} пока не отдал: ${failed.join(', ')}. Повторите чуть позже.`);
+        } catch (error) {
+            await fail(error);
+        }
         setBusy('');
     };
 
     const start = () => Modal.confirm({
         title: `Напечатать новые заказы: ${newCount}`,
-        content: 'Отбор отметится, создастся одна непроведённая реализация, и заказы подтвердятся на Маркете как собранные. Отменить подтверждение сборки нельзя.',
+        content: market.runNote,
         okText: 'Напечатать', cancelText: 'Назад',
         onOk: async () => {
             setBusy('run');
             try {
-                const { data } = await runYandexBatch();
+                const { data } = await market.start();
                 setProblems(data.problems);
                 await loadRuns();
                 onChanged();
@@ -78,8 +77,8 @@ const YandexRunPanel = ({ newCount, onChanged, onLabels }) => {
 
     const notFound = async (number) => {
         try {
-            await reportYandexNotFound(number);
-            message.success('Заказ отменён на Маркете и убран из реализации');
+            await market.notFound(number);
+            message.success('Заказ отменён и убран из реализации');
             await openRun(run.document_id);
             onChanged();
         } catch (error) {
@@ -100,8 +99,8 @@ const YandexRunPanel = ({ newCount, onChanged, onLabels }) => {
                             label: `${row.doc_number} · ${new Date(row.created_at).toLocaleString('ru-RU')}`,
                         }))} />
                     {run && <>
-                        <Button onClick={() => openWindow(yandexSheetHtml(run.sheet))}>Лист сборки</Button>
-                        <Button loading={busy === 'labels'} onClick={printMarket}>Ярлыки Маркета</Button>
+                        <Button onClick={() => openWindow(market.sheetHtml(run.sheet))}>Лист сборки</Button>
+                        <Button loading={busy === 'labels'} onClick={printMarket}>{market.labelsButton}</Button>
                         <Button onClick={printOwn}>Наши этикетки</Button>
                     </>}
                 </Space>
@@ -120,7 +119,7 @@ const YandexRunPanel = ({ newCount, onChanged, onLabels }) => {
                         { title: 'Место', dataIndex: 'place', width: 110 },
                         { title: '', width: 110, render: (_, row) => (
                             <Popconfirm okText="Отменить заказ" cancelText="Назад"
-                                title="Отменить весь заказ на Маркете? Это необратимо и влияет на рейтинг."
+                                title="Отменить весь заказ на площадке? Это необратимо и влияет на рейтинг."
                                 onConfirm={() => notFound(row.posting_number)}>
                                 <Button danger size="small">Не нашли</Button>
                             </Popconfirm>
@@ -131,4 +130,4 @@ const YandexRunPanel = ({ newCount, onChanged, onLabels }) => {
     );
 };
 
-export default YandexRunPanel;
+export default MarketRunPanel;
