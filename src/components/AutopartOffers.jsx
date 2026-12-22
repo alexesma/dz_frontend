@@ -69,6 +69,7 @@ import {
 import TrackingOrderHistoryTable from './TrackingOrderHistoryTable';
 import TurnoverTooltip from './TurnoverTooltip';
 import { getTissSearch } from '../api/tiss';
+import { getSupplierApiSearch, SUPPLIER_APIS } from '../api/supplierApi';
 import AutopartCreateFromSite from './AutopartCreateFromSite';
 import { PartPhotoBadge } from './PartPhotos';
 import { resolveDragonzapPhotoUrl } from '../api';
@@ -948,7 +949,7 @@ const buildPersistedCartItems = (items) => {
         brand_name: item.brand_name ?? null,
         name: item.name ?? null,
         price: item.price ?? 0,
-        available_qty: item.available_qty ?? 0,
+        available_qty: item.available_qty === null ? null : (item.available_qty ?? 0),
         order_qty: item.order_qty ?? 1,
         multiplicity: normalizeMultiplicity(item.multiplicity),
         min_delivery_day: item.min_delivery_day ?? null,
@@ -2980,38 +2981,46 @@ const AutopartOffers = () => {
         };
     }, [oemInput]);
 
-    // TISS отвечает несколько секунд: таблица прайсов его не ждёт.
-    const loadTissOffers = async (oem) => {
+    // Поставщики по API отвечают несколько секунд: таблица прайсов их не ждёт.
+    const loadApiOffers = async (oem) => {
         const request = ++tissRequest.current;
         setTissOffers([]);
-        try {
-            const { data } = await getTissSearch(oem);
-            if (request !== tissRequest.current) return;
-            setTissOffers(data.items.map((offer) => ({
-                tiss: offer,
-                autopart_id: null,
-                provider_id: data.provider_id,
-                provider_name: data.provider_name || 'TISS',
-                provider_vat_rate: data.provider_vat_rate,
-                provider_type_prices: data.provider_type_prices,
-                provider_delivery_method: data.provider_delivery_method,
-                provider_config_name: `API TISS · ${offer.warehouse || ''}`,
-                oem_number: offer.oem_number,
-                brand_name: offer.brand_name,
-                name: offer.name,
-                price: offer.price,
-                quantity: offer.quantity,
-                multiplicity: offer.multiplicity,
-                min_delivery_day: offer.delivery_days,
-                max_delivery_day: offer.delivery_days,
-                pricelist_date: new Date().toISOString().slice(0, 10),
-            })));
-        } catch (error) {
-            // только администраторы видят TISS; остальным 403 — не ошибка
-            if (request === tissRequest.current && error?.response?.status !== 403) {
-                message.warning(error?.response?.data?.detail || 'TISS не ответил');
+        const services = [
+            { title: 'TISS', search: getTissSearch },
+            ...Object.entries(SUPPLIER_APIS).map(([service, { title }]) => (
+                { title, search: (value) => getSupplierApiSearch(service, value) })),
+        ];
+        await Promise.all(services.map(async ({ title, search }) => {
+            try {
+                const { data } = await search(oem);
+                if (request !== tissRequest.current) return;
+                setTissOffers((current) => [...current, ...data.items.map((offer) => ({
+                    tiss: offer,
+                    autopart_id: null,
+                    provider_id: data.provider_id,
+                    provider_name: data.provider_name || title,
+                    api_title: title,
+                    provider_vat_rate: data.provider_vat_rate,
+                    provider_type_prices: data.provider_type_prices,
+                    provider_delivery_method: data.provider_delivery_method,
+                    provider_config_name: `API ${title} · ${offer.warehouse || ''}`,
+                    oem_number: offer.oem_number,
+                    brand_name: offer.brand_name,
+                    name: offer.name,
+                    price: offer.price,
+                    quantity: offer.quantity,
+                    multiplicity: offer.multiplicity,
+                    min_delivery_day: offer.delivery_days,
+                    max_delivery_day: offer.delivery_days,
+                    pricelist_date: new Date().toISOString().slice(0, 10),
+                }))]);
+            } catch (error) {
+                // только администраторы видят эти сервисы; остальным 403 — не ошибка
+                if (request === tissRequest.current && error?.response?.status !== 403) {
+                    message.warning(error?.response?.data?.detail || `${title} не ответил`);
+                }
             }
-        }
+        }));
     };
 
     const pushOemHistory = useCallback((value) => {
@@ -3049,7 +3058,7 @@ const AutopartOffers = () => {
 
     const addLocalOfferToCart = (record, requestedQuantity) => {
         if (record.tiss && !record.provider_id) {
-            message.warning('Сначала выберите поставщика в «API сервисы → TISS»');
+            message.warning(`Сначала выберите поставщика в «API сервисы → ${record.api_title}»`);
             return;
         }
         const multiplicity = normalizeMultiplicity(record.multiplicity);
@@ -3069,7 +3078,7 @@ const AutopartOffers = () => {
             brand_name: record.brand_name,
             name: record.name,
             price: Number(record.price ?? 0),
-            available_qty: Number(record.quantity ?? 0),
+            available_qty: record.quantity === null ? null : Number(record.quantity ?? 0),
             order_qty: orderQuantity,
             multiplicity,
             min_delivery_day: record.min_delivery_day,
@@ -3228,7 +3237,7 @@ const AutopartOffers = () => {
         setSiteBrandCandidates([]);
         setSiteBrandWarning(null);
         setBestSupplierQty(1);
-        loadTissOffers(oemValue);
+        loadApiOffers(oemValue);
         try {
             const { data } = await getAutopartOffers(
                 oemValue,
@@ -4162,7 +4171,7 @@ const AutopartOffers = () => {
                 }
                 const available = Number(item.available_qty ?? 0);
                 const ordered = Number(item.order_qty ?? 0);
-                return Number.isFinite(available) && ordered > available;
+                return item.available_qty !== null && Number.isFinite(available) && ordered > available;
             }),
         [cartItems]
     );
@@ -4172,7 +4181,7 @@ const AutopartOffers = () => {
             selectedSupplierCartItems.filter((item) => {
                 const available = Number(item.available_qty ?? 0);
                 const ordered = Number(item.order_qty ?? 0);
-                return Number.isFinite(available) && ordered > available;
+                return item.available_qty !== null && Number.isFinite(available) && ordered > available;
             }),
         [selectedSupplierCartItems]
     );
@@ -5144,6 +5153,7 @@ const AutopartOffers = () => {
                     : undefined;
                 const overAvailable =
                     isSupplier &&
+                    record.available_qty !== null &&
                     Number.isFinite(available) &&
                     ordered > available;
                 return (
