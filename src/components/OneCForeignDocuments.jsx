@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button, Card, Checkbox, Table, Tag, Typography, message } from 'antd';
+import { Button, Card, Checkbox, Modal, Table, Tag, Typography, message } from 'antd';
 import OneCCompactText from './OneCCompactText';
 
-import { listOneCForeignDocuments, markOneCForeignDocumentReviewed } from '../api/oneC';
+import { listOneCForeignDocuments, markOneCForeignDocumentReviewed, getOneCForeignDocumentSource } from '../api/oneC';
 import { describeApiError } from '../utils/apiError';
 
 const { Text } = Typography;
@@ -18,6 +18,7 @@ const OneCForeignDocuments = () => {
     const [rows, setRows] = useState([]);
     const [loading, setLoading] = useState(false);
     const [includeReviewed, setIncludeReviewed] = useState(false);
+    const [source, setSource] = useState(null);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -41,6 +42,15 @@ const OneCForeignDocuments = () => {
         }
     };
 
+    const openSource = async row => {
+        try {
+            const { data } = await getOneCForeignDocumentSource(row.id);
+            setSource(data.xml);
+        } catch (error) {
+            message.error(describeApiError(error, 'Не удалось получить исходный XML'));
+        }
+    };
+
     if (!rows.length && !includeReviewed) return null;
 
     return (
@@ -54,7 +64,7 @@ const OneCForeignDocuments = () => {
         >
             <Text type="secondary">
                 Обмен из-за этих документов не останавливается, но в DragonZap они не загружены.
-                Исходное сообщение сохранено в каталоге обмена.
+                Исходные данные доступны для проверки.
             </Text>
             <Table
                 style={{ marginTop: 12 }}
@@ -81,7 +91,9 @@ const OneCForeignDocuments = () => {
                         ),
                     },
                     { title: 'Файл', dataIndex: 'archive_file', width: '12%',
-                        render: (value) => <OneCCompactText value={value} title="Архив исходного сообщения" /> },
+                        render: (value, row) => row.has_source_xml ? <Button type="link" size="small"
+                            onClick={() => openSource(row)}>XML</Button> :
+                            <OneCCompactText value={value} title="Архив исходного сообщения" /> },
                     {
                         title: '',
                         width: '12%',
@@ -91,6 +103,12 @@ const OneCForeignDocuments = () => {
                     },
                 ]}
             />
+            <Modal open={source !== null} title="Исходный XML УНФ" width={850}
+                onCancel={() => setSource(null)} footer={null}>
+                <Typography.Paragraph copyable={{ text: source || '' }}>
+                    <pre style={{ maxHeight: 450, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{source}</pre>
+                </Typography.Paragraph>
+            </Modal>
         </Card>
     );
 };

@@ -37,6 +37,7 @@ import OneCForeignDocuments from './OneCForeignDocuments';
 import OneCOperatorWorkspace from './OneCOperatorWorkspace';
 import OneCODataReconciliation from './OneCODataReconciliation';
 import OneCODataBalances from './OneCODataBalances';
+import OneCODataInbound from './OneCODataInbound';
 import OneCCompactText from './OneCCompactText';
 import UnfStockReconciliationCard from './UnfStockReconciliationCard';
 import './OneCExchangePage.css';
@@ -1019,6 +1020,7 @@ const OneCExchangePage = () => {
 
                 <OneCForeignDocuments />
 
+                <OneCODataInbound />
                 <OneCODataBalances />
                 <UnfStockReconciliationCard />
 

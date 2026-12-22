@@ -132,3 +132,17 @@ export const getOneCODataReconciliation = (params = {}) =>
 
 export const getOneCODataBalances = (params = {}) =>
     api.get('/1c/odata-bridge/balances', { params });
+
+export const getOneCODataInbound = (params = {}) =>
+    api.get('/1c/odata-bridge/inbound', { params });
+export const getOneCODataInboundDocument = (kind, ref) =>
+    api.get(`/1c/odata-bridge/inbound/${kind}/${ref}`);
+export const importOneCODataReturn = (kind, ref, body) =>
+    api.post(`/1c/odata-bridge/inbound/${kind}/${ref}/return`, body);
+
+export const getOneCNumberAuthority = () => api.get('/1c/odata-bridge/numbering');
+export const setOneCNumberPilot = (id, enabled) =>
+    api.patch(`/1c/odata-bridge/numbering/pilot/${id}`, { enabled });
+
+export const getOneCForeignDocumentSource = id =>
+    api.get(`/1c/enterprise-data/foreign-documents/${id}/source`);

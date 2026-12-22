@@ -19,7 +19,7 @@ const documentLabels = {
 const fieldLabels = {
     number: 'Номер', date: 'Дата', posted: 'Проведение', deleted: 'Удаление',
     party_ref: 'Контрагент', contract_ref: 'Договор', organization_ref: 'Организация', total: 'Итого', lines: 'Номенклатура / цена',
-    document: 'Документ',
+    document: 'Документ', basis_ref: 'Документ-основание',
 };
 
 export default function OneCODataReconciliation() {

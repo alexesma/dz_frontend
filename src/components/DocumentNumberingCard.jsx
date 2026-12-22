@@ -2,14 +2,16 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Input, InputNumber, Space, Switch, Typography, message } from 'antd';
 
 import { getDocumentNumbering, updateDocumentNumbering } from '../api/inventory';
+import { getOneCNumberAuthority, setOneCNumberPilot } from '../api/oneC';
 
 const { Text } = Typography;
 
-// Собственная нумерация документов: УНФ номера документам по обмену не
-// присваивает, поэтому порядковый номер выдаёт DragonZap при проведении.
 const DocumentNumberingCard = () => {
     const [rows, setRows] = useState([]);
     const [savingKind, setSavingKind] = useState(null);
+    const [authority, setAuthority] = useState(null);
+    const [pilotId, setPilotId] = useState(null);
+    const [pilotSaving, setPilotSaving] = useState(false);
 
     const load = useCallback(async () => {
         try {
@@ -19,7 +21,20 @@ const DocumentNumberingCard = () => {
             message.error(error?.response?.data?.detail || 'Не удалось загрузить нумерацию документов');
         }
     }, []);
-    useEffect(() => { void load(); }, [load]);
+    useEffect(() => {
+        void load();
+        getOneCNumberAuthority().then(({ data }) => setAuthority(data.enabled)).catch(() => setAuthority(null));
+    }, [load]);
+
+    const pilot = async enabled => {
+        setPilotSaving(true);
+        try {
+            await setOneCNumberPilot(pilotId, enabled);
+            message.success(enabled ? 'Реализация будет ожидать номер из УНФ' : 'Пилот отменён');
+        } catch (error) {
+            message.error(error?.response?.data?.detail || 'Не удалось настроить пилот');
+        } finally { setPilotSaving(false); }
+    };
 
     const patch = (kind, changes) => setRows((current) => current.map(
         (row) => (row.kind === kind ? { ...row, ...changes } : row),
@@ -51,9 +66,18 @@ const DocumentNumberingCard = () => {
                 showIcon
                 type="info"
                 style={{ marginBottom: 12 }}
-                message="Порядковый номер выдаёт DragonZap"
-                description="УНФ не нумерует документы, полученные по обмену: она сохраняет номер, который передали мы. Этот номер попадает и в УНФ, и в УПД клиенту. Нумерация начинается заново каждый год. Формат согласуйте с бухгалтером до включения."
+                message={authority === true ? 'Новые документы ожидают номер из УНФ' :
+                    authority === false ? 'Рабочая нумерация DragonZap · доступен пилот УНФ' : 'Состояние нумерации УНФ неизвестно'}
+                description="Для проверки нумерации УНФ укажите ID новой реализации до проведения. УПД будет доступен после подтверждения номера и проведения в 1С."
             />
+            <Space wrap style={{ marginBottom: 16 }}>
+                <InputNumber min={1} precision={0} value={pilotId} onChange={setPilotId}
+                    placeholder="ID черновика" style={{ width: 150 }} />
+                <Button type="primary" loading={pilotSaving} disabled={!pilotId}
+                    onClick={() => pilot(true)}>Номер из 1С</Button>
+                <Button loading={pilotSaving} disabled={!pilotId}
+                    onClick={() => pilot(false)}>Отменить пилот</Button>
+            </Space>
             {rows.map((row) => {
                 const preview = `${row.prefix || ''}${String(
                     row.continue_from ?? row.last_value + 1,
