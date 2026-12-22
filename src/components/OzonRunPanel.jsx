@@ -89,7 +89,7 @@ export default function OzonRunPanel({ newCount, onChanged, onOzonLabels }) {
             }
             if (ownWindow) {
                 const items = data.labels.map((row) => ({
-                    ...row, barcode: row.offer_id, last4: found.get(row.posting_number)?.tail || '',
+                    ...row, barcode: row.oem_number, last4: found.get(row.posting_number)?.tail || '',
                 }));
                 const html = buildCustomLabelDocument(
                     itemForm || freshDefaultForm('ozon_item'), items, 'Этикетки на товары Ozon',

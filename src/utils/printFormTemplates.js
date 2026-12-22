@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import JsBarcode from 'jsbarcode';
 
 import { getPrintForms } from '../api/printForms';
+import logoUrl from '../assets/dragonzap_logo.png?inline';
 import { buildLabelPrintDocument, escapeHtml } from './labelPrint';
 
 export const PRINT_FIELD_LABELS = {
@@ -16,7 +17,10 @@ export const PRINT_FIELD_LABELS = {
     document_number: 'Номер реализации', box_number: 'Номер коробки',
     box_total: 'Всего коробок', id: 'ID позиции',
     stock_order_id: 'Складской заказ', position_count: 'Позиций в коробке',
+    offer_id: 'Артикул Ozon', last4: '4 цифры Ozon', posting_number: 'Отправление',
 };
+
+export const LOGO_URL = logoUrl;
 
 const field = (id, name, x, y, width, height, fontSize, bold = false) => ({
     id, kind: 'text', field: name, text: '', x, y, width, height,
@@ -104,14 +108,24 @@ export const PRINT_FORM_CATALOG = {
     },
     ozon_item: {
         title: 'Наша этикетка на товар Ozon',
-        fields: ['name', 'offer_id', 'quantity', 'last4', 'posting_number', 'barcode'],
-        sample: { name: 'Стаканы свечного колодца (комплект 4 шт) Great Wall',
+        fields: ['brand', 'oem_number', 'name', 'offer_id', 'quantity', 'last4',
+            'posting_number', 'barcode'],
+        sample: { brand: 'DRAGONZAP', oem_number: 'DZ1003011E00',
+            name: 'Стаканы свечного колодца (комплект 4 шт) Great Wall',
             offer_id: 'DRAGONZAP1003011E00', quantity: 1, last4: '6972',
-            posting_number: '0113138649-0380-2', barcode: 'DRAGONZAP1003011E00' },
-        blocks: [field('name', 'name', 3, 2, 52, 15, 9),
-            field('offer', 'offer_id', 3, 19, 52, 7, 11, true),
-            { ...field('quantity', 'quantity', 3, 28, 28, 9, 16, true), text: 'Кол-во: ' },
-            field('tail', 'last4', 33, 28, 22, 9, 18, true)],
+            posting_number: '0113138649-0380-2', barcode: 'DZ1003011E00' },
+        // за основу взята товарная этикетка, сверху добавлены логотип и номер Ozon
+        blocks: [
+            { ...field('logo', '', 2, 1.5, 30, 6.6, 9), kind: 'image' },
+            { ...field('tail', 'last4', 34, 1.5, 21, 7, 18, true), align: 'right' },
+            field('brand', 'brand', 3, 9, 36, 5, 12, true),
+            { ...field('quantity', 'quantity', 39, 9, 16, 5, 9, true), text: 'Кол-во: ',
+                align: 'right' },
+            field('oem', 'oem_number', 3, 14.5, 52, 6.5, 16, true),
+            field('name', 'name', 3, 21.5, 52, 6.5, 7),
+            { ...barcode(3, 28.5), height: 7.5 },
+            { ...field('offer', 'offer_id', 3, 36.3, 52, 3, 6.5), align: 'center' },
+        ],
     },
     stock_order_box: {
         title: 'Этикетка коробки складского заказа',
@@ -184,6 +198,13 @@ export function buildCustomLabelDocument(form, items, title) {
                 // длинное название Ozon переносится, а не обрезается
                 + (block.field === 'name' && form.key === 'ozon_item' ? 'white-space:normal;' : '');
             const value = block.field ? getFieldValue(item, block.field) : '';
+            if (block.kind === 'image') {
+                return `<div class="print-block" style="${style}">`
+                    + `<img src="${LOGO_URL}" alt="" style="width:100%;height:100%;`
+                    + `object-fit:contain;object-position:${block.align};`
+                    // на термопринтере цветной логотип иначе выходит бледным
+                    + 'filter:grayscale(1) contrast(2)"></div>';
+            }
             if (block.kind === 'barcode') {
                 const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
                 try {

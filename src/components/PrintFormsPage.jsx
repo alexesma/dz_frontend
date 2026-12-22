@@ -8,7 +8,7 @@ import { DeleteOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
 import { getPrintForms, savePrintForm } from '../api/printForms';
 import ShipmentDocumentsPanel from './ShipmentDocumentsPanel';
 import {
-    PRINT_FIELD_LABELS, PRINT_FORM_CATALOG, PRINT_FORMS_CHANGED_EVENT,
+    LOGO_URL, PRINT_FIELD_LABELS, PRINT_FORM_CATALOG, PRINT_FORMS_CHANGED_EVENT,
     freshDefaultForm, getFieldValue,
 } from '../utils/printFormTemplates';
 
@@ -62,7 +62,7 @@ const PrintFormsPage = () => {
             id, kind, field: kind === 'barcode' ? 'barcode' : field,
             text: kind === 'text' && !field ? 'Новый текст' : '',
             x: 3, y: 3, width: Math.min(30, form.width_mm - 3),
-            height: kind === 'barcode' ? 9 : 6,
+            height: kind === 'text' ? 6 : 9,
             font_size: 9, bold: false, align: 'left',
         };
         changeForm({ blocks: [...form.blocks, block] });
@@ -142,6 +142,9 @@ const PrintFormsPage = () => {
             <Button icon={<PlusOutlined />} onClick={() => addBlock('barcode')}>
                 Штрихкод
             </Button>
+            <Button icon={<PlusOutlined />} onClick={() => addBlock('image')}>
+                Логотип
+            </Button>
         </Space>
         <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
             <div style={{ overflow: 'auto', maxWidth: '100%' }}>
@@ -162,10 +165,15 @@ const PrintFormsPage = () => {
                                 cursor: 'move', touchAction: 'none', userSelect: 'none',
                                 fontSize: block.font_size * 1.3,
                                 fontWeight: block.bold ? 700 : 400,
-                                textAlign: block.align, whiteSpace: 'nowrap' }}>
+                                textAlign: block.align,
+                                whiteSpace: key === 'ozon_item' && block.field === 'name'
+                                    ? 'normal' : 'nowrap' }}>
+                            {block.kind === 'image' && <img src={LOGO_URL} alt="Логотип"
+                                draggable={false} style={{ width: '100%', height: '100%',
+                                    objectFit: 'contain', objectPosition: block.align }} />}
                             {block.kind === 'barcode'
-                                ? <span style={{ letterSpacing: 2 }}>▥▥▥ {value || 'Штрихкод'}</span>
-                                : `${block.text || ''}${value ?? ''}`}
+                                && <span style={{ letterSpacing: 2 }}>▥▥▥ {value || 'Штрихкод'}</span>}
+                            {block.kind === 'text' && `${block.text || ''}${value ?? ''}`}
                         </div>;
                     })}
                 </div>
@@ -173,9 +181,11 @@ const PrintFormsPage = () => {
             <Card title={selected ? 'Параметры блока' : 'Выберите блок'}
                 style={{ width: 330, maxWidth: '100%' }} size="small">
                 {selected ? <Space direction="vertical" style={{ width: '100%' }}>
-                    <Text>Поле данных</Text>
-                    <Input value={selected.field} placeholder="например, order_number"
-                        onChange={(event) => changeBlock(selected.id, { field: event.target.value })} />
+                    {selected.kind === 'image' ? <Text>Логотип DragonZap</Text> : <>
+                        <Text>Поле данных</Text>
+                        <Input value={selected.field} placeholder="например, order_number"
+                            onChange={(event) => changeBlock(selected.id, { field: event.target.value })} />
+                    </>}
                     {selected.kind === 'text' && <><Text>Текст перед значением</Text>
                         <Input value={selected.text} placeholder="Например, Заказ № "
                             onChange={(event) => changeBlock(selected.id, { text: event.target.value })} /></>}
