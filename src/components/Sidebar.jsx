@@ -74,6 +74,7 @@ const NAVIGATION_SEARCH_ITEMS = [
     { path: '/api-services', title: 'API сервисы', section: 'Интеграции', keywords: 'tiss тисс поставщик предложения заказы', roles: ['admin'] },
     { path: '/emex', title: 'Emex Supplier', section: 'Интеграции', keywords: 'эмекс заказы прайс инвойсы', roles: ['admin'] },
     { path: '/ozon', title: 'Ozon Seller', section: 'Интеграции', keywords: 'озон маркетплейс остатки возвраты начисления', roles: ['admin'] },
+    { path: '/customer-orders/stock/yandex', title: 'Сборка Яндекс', section: 'Заказы', keywords: 'яндекс маркет скан лист этикетки', roles: ['admin'] },
     { path: '/yandex', title: 'Яндекс Маркет', section: 'Интеграции', keywords: 'яндекс маркет маркетплейс заказы fbs dbs ярлыки отгрузки', roles: ['admin'] },
     { path: '/documents/1c', title: 'Обмен с 1С', section: 'Документы', keywords: 'интеграция выгрузка загрузка синхронизация', roles: ['admin'] },
     { path: '/providers', title: 'Поставщики', section: 'Контрагенты', keywords: 'прайсы закупки инн реквизиты объединение' },
@@ -185,6 +186,7 @@ const Sidebar = () => {
         if (path.startsWith('/customer-orders/suppliers')) return 'customer-supplier-orders';
         if (path.startsWith('/customer-orders/receipts')) return 'supplier-receipts';
         if (path === '/customer-orders/stock/ozon') return 'ozon-batch';
+        if (path === '/customer-orders/stock/yandex') return 'yandex';
         if (path.startsWith('/customer-orders/stock')) return 'stock-orders';
         if (path.startsWith('/documents/incoming')) return 'documents-incoming';
         if (path.startsWith('/documents/corrections')) return 'documents-corrections';

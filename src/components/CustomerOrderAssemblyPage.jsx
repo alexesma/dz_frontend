@@ -762,6 +762,7 @@ const CustomerOrderAssemblyPage = () => {
             <Title level={4} style={{ margin: 0 }}>Комплектация заказов клиентов</Title>
             <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>Обновить</Button>
             <Button type="primary" href="/customer-orders/stock/ozon">Сборка Ozon (скан)</Button>
+            <Button type="primary" href="/customer-orders/stock/yandex">Сборка Яндекс (скан)</Button>
         </Space>
         <Space style={{ marginBottom: 16 }} wrap>
             <Segmented value={grouped ? 'groups' : 'single'} options={[

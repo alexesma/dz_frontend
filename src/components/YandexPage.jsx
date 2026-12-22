@@ -112,7 +112,7 @@ const Orders = ({ reload }) => {
                     options={Object.entries(STATUSES).map(([value, [label]]) => ({ value, label }))} />
                 <Input.Search allowClear placeholder="Номер заказа" style={{ width: 200 }}
                     onSearch={(value) => change('q', value || undefined)} />
-                <Link to="/customer-orders/stock">Перейти к сборке</Link>
+                <Link to="/customer-orders/stock/yandex">Перейти к сборке</Link>
             </Space>
             <Table size="small" rowKey="order_id" tableLayout="fixed" dataSource={data.items}
                 pagination={{

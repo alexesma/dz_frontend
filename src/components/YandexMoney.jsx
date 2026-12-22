@@ -42,6 +42,10 @@ const YandexMoney = () => {
                         ))}
                         <Line name="Итого" value={row.net} strong />
                         <Line name="Маркет уже перечислил" value={row.paid} />
+                        {row.cost != null && <>
+                            <Line name="Наша оптовая" value={row.cost} />
+                            <Line name="Остаётся после оптовой" value={row.profit} strong />
+                        </>}
                     </div>
                 ) }}
                 columns={[
@@ -63,7 +67,10 @@ const YandexMoney = () => {
                     { title: 'Сумма', width: 170, render: (_, row) => (
                         <div>
                             <b>{money(row.net)}</b>
-                            <div><Tag color={STATES[row.state][1]}>{STATES[row.state][0]}</Tag></div>
+                            <div>
+                                <Tag color={STATES[row.state][1]}>{STATES[row.state][0]}</Tag>
+                                {row.profit < 0 && <Tag color="red">ниже оптовой</Tag>}
+                            </div>
                         </div>
                     ) },
                 ]} />

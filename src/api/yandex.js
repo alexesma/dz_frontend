@@ -26,3 +26,10 @@ export const getYandexMoney = (params) => api.get('/yandex/money', { params, tim
 export const getYandexReturns = (params) => api.get('/yandex/returns', { params, timeout: 300000 });
 export const orderYandexReport = (data) => api.post('/yandex/reports', data, { timeout: 90000 });
 export const getYandexReport = (id) => api.get(`/yandex/reports/${id}`, { timeout: 90000 });
+export const getYandexBatch = () => api.get('/yandex/batch', { timeout: 120000 });
+export const scanYandexBatch = (data) => api.post('/yandex/batch/scan', data, { timeout: 90000 });
+export const runYandexBatch = () => api.post('/yandex/batch/print', null, { timeout: 600000 });
+export const getYandexRuns = () => api.get('/yandex/batch/runs');
+export const getYandexRun = (id) => api.get(`/yandex/batch/runs/${id}`);
+export const reportYandexNotFound = (id) =>
+    api.post(`/yandex/batch/orders/${id}/not-found`, null, { timeout: 90000 });

@@ -48,6 +48,7 @@ import OutgoingCustomerDocumentsPage from './components/OutgoingCustomerDocument
 import DiadocPage from './components/DiadocPage';
 import OzonSellerPage from './components/OzonSellerPage';
 import YandexPage from './components/YandexPage';
+import YandexBatchPage from './components/YandexBatchPage';
 import ApiServicesPage from './components/ApiServicesPage';
 import EmexPage from './components/EmexPage';
 import OneCExchangePage from './components/OneCExchangePage';
@@ -204,6 +205,7 @@ const AppRoutes = () => (
         <Route path="/customer-orders/:orderId" element={<RequireAuth><CustomerOrderDetailPage /></RequireAuth>} />
         <Route path="/customer-orders/stock" element={<RequireAuth><CustomerOrderAssemblyPage /></RequireAuth>} />
         <Route path="/customer-orders/stock/ozon" element={<RequireAuth><OzonBatchPage /></RequireAuth>} />
+        <Route path="/customer-orders/stock/yandex" element={<RequireAdmin><YandexBatchPage /></RequireAdmin>} />
         <Route path="/customer-orders/stock/scan" element={<RequireAuth><StockOrdersPage /></RequireAuth>} />
         <Route path="/customer-orders/receipts" element={<RequireAuth><SupplierReceiptsPage /></RequireAuth>} />
         <Route path="/customer-orders/suppliers" element={<RequireAuth><CustomerSupplierOrdersPage /></RequireAuth>} />

@@ -1022,7 +1022,7 @@ const CustomerOrdersPage = () => {
                     }}
                     options={[
                         { value: 'Wholesale', label: 'Оптовые клиенты' },
-                        { value: 'Ozon', label: 'OZON FBS' },
+                        { value: 'Ozon', label: 'Marketplace' },
                         { value: 'Retail', label: 'Розничные клиенты' },
                         { value: 'all', label: 'Все клиенты' },
                     ]}
