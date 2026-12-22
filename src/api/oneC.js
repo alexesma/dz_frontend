@@ -146,3 +146,6 @@ export const setOneCNumberPilot = (id, enabled) =>
 
 export const getOneCForeignDocumentSource = id =>
     api.get(`/1c/enterprise-data/foreign-documents/${id}/source`);
+
+export const importOneCODataDocument = (kind, ref) =>
+    api.post(`/1c/odata-bridge/inbound/${kind}/${ref}/import`);

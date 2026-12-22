@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Button, Card, InputNumber, Modal, Select, Space, Table, Tag, Typography, message } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { getOneCODataInbound, getOneCODataInboundDocument, importOneCODataReturn } from '../api/oneC';
+import { getOneCODataInbound, getOneCODataInboundDocument, importOneCODataReturn, importOneCODataDocument } from '../api/oneC';
 import OneCCompactText from './OneCCompactText';
 
 const kinds = [
@@ -19,7 +19,11 @@ const operations = {
     ВозвратОтКлиента: 'Возврат от покупателя',
     ВозвратПоставщику: 'Возврат поставщику',
     РеализацияКлиенту: 'Реализация',
+    ПродажаПокупателю: 'Реализация',
     ПокупкаУПоставщика: 'Поступление',
+    ПоступлениеОтПоставщика: 'Поступление',
+    ЗаказНаПродажу: 'Заказ покупателя',
+    ЗаказНаЗакупку: 'Заказ поставщику',
 };
 const pageSize = 30;
 
@@ -55,14 +59,17 @@ export default function OneCODataInbound() {
             setDetail(data);
         } catch { message.error('Не удалось получить документ.'); }
     };
-    const importReturn = async () => {
+    const importDocument = async () => {
         setSaving(true);
         try {
-            const { data } = await importOneCODataReturn(kind, selected.ref, { basis_id: basisId });
-            message.success(data.created ? `Создан черновик возврата №${data.id}` : `Возврат уже есть: №${data.id}`);
+            const { data } = basisId && returnOperations.has(detail.operation)
+                ? await importOneCODataReturn(kind, selected.ref, { basis_id: basisId })
+                : await importOneCODataDocument(kind, selected.ref);
+            if (data.error) message.warning(data.error);
+            else message.success(data.created ? `Создан документ DragonZap ID ${data.id}` : `Документ уже существует: ID ${data.id}`);
             setSelected(null);
             setRefresh(value => value + 1);
-        } catch (e) { message.error(e.response?.data?.detail || 'Не удалось создать возврат.'); }
+        } catch (e) { message.error(e.response?.data?.detail || 'Не удалось создать документ.'); }
         finally { setSaving(false); }
     };
 
@@ -74,8 +81,9 @@ export default function OneCODataInbound() {
             <OneCCompactText value={operations[row.operation] || row.operation || '—'} /> },
         { title: 'Статус', width: '15%', render: (_, row) => <Tag color={row.deleted ? 'red' : row.posted ? 'green' : 'gold'}>
             {row.deleted ? 'Удалён' : row.posted ? 'Проведён' : 'Черновик'}</Tag> },
-        { title: 'DragonZap', width: '15%', render: (_, row) => row.linked
-            ? <Tag color="green">ID {row.linked.entity_id}</Tag> : <Tag color="gold">Не связан</Tag> },
+        { title: 'DragonZap', width: '15%', render: (_, row) => row.import_error
+            ? <Tag color="red" title={row.import_error}>Требует внимания</Tag>
+            : row.linked ? <Tag color="green">ID {row.linked.entity_id}</Tag> : <Tag color="gold">Ожидает</Tag> },
     ];
     const raw = detail?.data || {};
     const directory = detail?.directory || {};
@@ -85,8 +93,7 @@ export default function OneCODataInbound() {
         return [product.article, product.name].filter(Boolean).join(' · ') || ref || '—';
     };
     const rows = Array.isArray(raw.Запасы) ? raw.Запасы : Array.isArray(raw.Товары) ? raw.Товары : [];
-    const canImport = detail && selected && !selected.linked && detail.posted && !detail.deleted &&
-        returnOperations.has(detail.operation);
+    const canImport = detail && selected && !selected.linked && detail.posted && !detail.deleted;
     return <Card size="small" title="Документы, полученные из УНФ" extra={<Button
         icon={<ReloadOutlined />} loading={loading} onClick={() => setRefresh(v => v + 1)}>Обновить</Button>}>
         {error && <Alert type="error" showIcon message={error} />}
@@ -98,6 +105,9 @@ export default function OneCODataInbound() {
                 ? dayjs(state.completed_at).format('DD.MM.YY HH:mm') : 'Ожидает загрузки'}</Tag>
             <Tag>Документов: {state?.total ?? '—'}</Tag>
             {state?.scanning && <Tag color="blue">Обновляется</Tag>}
+            {state?.auto_import_enabled !== undefined && <Tag color={state.auto_import_enabled ? "green" : "gold"}>
+                Автоимпорт {state.auto_import_enabled ? "включён" : "выключен"}
+            </Tag>}
         </Space>
         <Table size="small" tableLayout="fixed" rowKey="ref" loading={loading}
             columns={columns} dataSource={state?.items || []} pagination={false} />
@@ -126,10 +136,10 @@ export default function OneCODataInbound() {
                     ]} />
                 {detail.import_error && <Alert type="warning" showIcon style={{ marginTop: 8 }} message={detail.import_error} />}
                 {canImport && <Space wrap style={{ marginTop: 16 }}>
-                    <InputNumber min={1} precision={0} value={basisId} onChange={setBasisId}
-                        placeholder={kind === 'inbound_receipts' ? 'ID реализации' : 'ID поступления'}
-                        style={{ width: 160 }} />
-                    <Button type="primary" disabled={!basisId} loading={saving} onClick={importReturn}>Создать черновик возврата</Button>
+                    {returnOperations.has(detail.operation) && <InputNumber min={1} precision={0} value={basisId} onChange={setBasisId}
+                        placeholder={kind === 'inbound_receipts' ? 'ID реализации (при необходимости)' : 'ID поступления (при необходимости)'}
+                        style={{ width: 210 }} />}
+                    <Button type="primary" loading={saving} onClick={importDocument}>Создать документ</Button>
                 </Space>}
                 <Typography.Paragraph copyable={{ text: JSON.stringify(raw, null, 2) }} style={{ marginTop: 12 }}>
                     GUID {detail.ref}
