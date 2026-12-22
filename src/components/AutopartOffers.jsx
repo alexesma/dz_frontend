@@ -68,7 +68,6 @@ import {
 } from '../api/orderTracking';
 import TrackingOrderHistoryTable from './TrackingOrderHistoryTable';
 import TurnoverTooltip from './TurnoverTooltip';
-import TissOrderButton from './TissOrderButton';
 import { getTissSearch } from '../api/tiss';
 import AutopartCreateFromSite from './AutopartCreateFromSite';
 import { PartPhotoBadge } from './PartPhotos';
@@ -132,6 +131,11 @@ const normalizeOemKey = (value) =>
     String(value || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
 
 const buildCartKey = (sourceType, record) => {
+    if (record.tiss) {
+        // offerId меняется при каждом поиске, поэтому ключ по самому предложению
+        return ['supplier', record.provider_id, 'tiss', record.brand_name, record.oem_number,
+            record.tiss.warehouse, record.min_delivery_day, record.price].join(':');
+    }
     if (sourceType === 'supplier') {
         return [
             'supplier',
@@ -3044,6 +3048,10 @@ const AutopartOffers = () => {
     };
 
     const addLocalOfferToCart = (record, requestedQuantity) => {
+        if (record.tiss && !record.provider_id) {
+            message.warning('Сначала выберите поставщика в «API сервисы → TISS»');
+            return;
+        }
         const multiplicity = normalizeMultiplicity(record.multiplicity);
         const orderQuantity = normalizeOrderQuantity(
             requestedQuantity,
@@ -4668,11 +4676,8 @@ const AutopartOffers = () => {
         {
             title: '',
             key: 'add_to_cart',
-            width: 80,
+            width: 48,
             render: (_, record) => {
-                if (record.tiss) {
-                    return <TissOrderButton key={record.tiss.offerId} offer={record.tiss} />;
-                }
                 const cartKey = buildCartKey('supplier', record);
                 const currentQuantity = cartItems.find(
                     (item) => item.cart_key === cartKey

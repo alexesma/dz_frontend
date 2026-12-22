@@ -304,7 +304,15 @@ export default function TissPanel() {
                     value: row.id,
                     label: [row.name, row.legal_name, row.inn && `ИНН ${row.inn}`].filter(Boolean).join(' · '),
                 }))} />
+            <Input style={{ width: 240 }} addonBefore="Телефон" placeholder="+7…" value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                onBlur={async () => {
+                    await save({ phone: phone.trim() });
+                    if (phone.trim()) message.success('Телефон сохранён');
+                }} />
         </Space>
+        {phone.trim().length < 5 && <Alert showIcon type="warning"
+            message="Впишите телефон: без него TISS не принимает заказы." />}
         {suggested && <Alert showIcon type="info"
             message={`Похоже, TISS — это поставщик «${suggested.name}»`}
             action={<Button onClick={() => {
@@ -329,9 +337,6 @@ export default function TissPanel() {
                             setBasket(basket.filter((item) => item.offerId !== row.offerId)))}>
                             Убрать</Button> },
                     ]} />
-                <Input style={{ maxWidth: 320 }} placeholder="Телефон для заказа, +7…" value={phone}
-                    onChange={(event) => setPhone(event.target.value)}
-                    onBlur={() => save({ phone: phone.trim() })} />
                 <Input.TextArea style={{ maxWidth: 480 }} placeholder="Комментарий" maxLength={1000}
                     value={comment} onChange={(event) => setComment(event.target.value)} />
                 <Button type="primary" disabled={!ready} onClick={order}>
