@@ -71,7 +71,7 @@ const NAVIGATION_SEARCH_ITEMS = [
     { path: '/documents/outgoing', title: 'Реализации и черновики', section: 'Документы', keywords: 'реализация исходящие упд накладная эдо отправка' },
     { path: '/trips', title: 'Рейсы', section: 'Документы', keywords: 'рейс доставка погрузка коробки водитель машина этрн перевозка' },
     { path: '/documents/diadoc', title: 'Диадок', section: 'Документы', keywords: 'эдо контур упд', roles: ['admin'] },
-    { path: '/api-services', title: 'API сервисы', section: 'Интеграции', keywords: 'tiss тисс froza фроза all4car поставщик предложения заказы', roles: ['admin'] },
+    { path: '/api-services', title: 'API сервисы', section: 'Интеграции', keywords: 'tiss тисс froza фроза all4car forum-auto форум авто поставщик предложения заказы', roles: ['admin'] },
     { path: '/emex', title: 'Emex Supplier', section: 'Интеграции', keywords: 'эмекс заказы прайс инвойсы', roles: ['admin'] },
     { path: '/ozon', title: 'Ozon Seller', section: 'Интеграции', keywords: 'озон маркетплейс остатки возвраты начисления', roles: ['admin'] },
     { path: '/customer-orders/stock/yandex', title: 'Сборка Яндекс', section: 'Заказы', keywords: 'яндекс маркет скан лист этикетки', roles: ['admin'] },

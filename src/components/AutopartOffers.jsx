@@ -876,6 +876,10 @@ const purchaseTotal = (record, deliveryCost) => {
     return calcPurchaseCosts(record, deliveryCost)?.total ?? null;
 };
 
+const ONE_LINE = {
+    display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+};
+
 const formatMoney = (value) =>
     Number(value).toLocaleString('ru-RU', {
         minimumFractionDigits: 2,
@@ -4512,119 +4516,90 @@ const AutopartOffers = () => {
         }
     };
 
+    // Семь колонок вместо тринадцати: связанные значения стоят в две строки.
     const localColumns = [
         {
-            title: 'OEM',
-            dataIndex: 'oem_number',
-            key: 'oem_number',
-            width: 130,
-            render: (value, record) => (
-                <span style={{ whiteSpace: 'nowrap' }}>
-                    <TurnoverTooltip autopartId={record.autopart_id} label={value}>
-                        <code>{value || '—'}</code>
-                    </TurnoverTooltip>
-                    <PartPhotoBadge
-                        brand={record.brand_name}
-                        oem={value}
-                        name={record.name}
-                        sitePhotoUrl={siteThumb(record)}
-                    />
-                </span>
-            ),
-        },
-        {
-            title: 'Бренд',
-            dataIndex: 'brand_name',
-            key: 'brand_name',
-            width: 76,
-            ellipsis: true,
-        },
-        {
-            title: 'Наименование',
-            dataIndex: 'name',
-            key: 'name',
-            ellipsis: true,
-            width: 110,
-        },
-        {
-            title: 'Источник',
-            key: 'source',
-            width: 120,
-            ellipsis: true,
+            title: 'Деталь',
+            key: 'part',
             render: (_, record) => (
                 <div className="autopart-offers-source-cell">
-                    <div className="autopart-offers-source-title">{record.provider_name}</div>
-                    <div className="autopart-offers-source-meta">
-                        {record.provider_config_name || 'Основной прайс'}
-                        {record.is_own_price ? ' · Наш прайс' : ''}
+                    <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <TurnoverTooltip autopartId={record.autopart_id} label={record.oem_number}>
+                            <code>{record.oem_number || '—'}</code>
+                        </TurnoverTooltip>
+                        <PartPhotoBadge
+                            brand={record.brand_name}
+                            oem={record.oem_number}
+                            name={record.name}
+                            sitePhotoUrl={siteThumb(record)}
+                        />
+                        {' '}<strong>{record.brand_name}</strong>
+                    </div>
+                    <div className="autopart-offers-source-meta" style={ONE_LINE} title={record.name || undefined}>
+                        {record.name || '—'}
                     </div>
                 </div>
             ),
         },
         {
-            title: 'Цена',
-            dataIndex: 'price',
-            key: 'price',
-            width: 78,
-            sorter: (a, b) => {
-                const aPrice = Number(a.price ?? Number.POSITIVE_INFINITY);
-                const bPrice = Number(b.price ?? Number.POSITIVE_INFINITY);
-                return aPrice - bPrice;
-            },
-            defaultSortOrder: 'ascend',
-            render: (value, record) =>
-                renderPurchasePrice(value, {
-                    skipMarginCheck: Boolean(record.is_own_price),
-                }),
-        },
-        {
-            title: 'Дост.',
-            key: 'purchase_delivery',
-            width: 56,
+            title: 'Источник',
+            key: 'source',
+            width: 190,
             render: (_, record) => {
-                const costs = calcPurchaseCosts(record, deliveryCost);
-                return costs ? formatMoney(costs.delivery) : '—';
-            },
-        },
-        {
-            title: 'НДС',
-            key: 'purchase_vat',
-            width: 62,
-            render: (_, record) => {
-                const costs = calcPurchaseCosts(record, deliveryCost);
-                if (!costs) {
-                    return '—';
-                }
+                const meta = [
+                    formatShortDate(record.pricelist_date),
+                    record.provider_config_name || 'Основной прайс',
+                    record.is_own_price ? 'Наш прайс' : null,
+                ].filter(Boolean).join(' · ');
                 return (
-                    <Tooltip title={`${costs.percent}% от цены закупки`}>
-                        <span>{formatMoney(costs.vat)}</span>
-                    </Tooltip>
+                    <div className="autopart-offers-source-cell">
+                        <div className="autopart-offers-source-title">{record.provider_name}</div>
+                        {/* длинное название склада целиком видно при наведении */}
+                        <div className="autopart-offers-source-meta" style={ONE_LINE} title={meta}>{meta}</div>
+                    </div>
                 );
             },
         },
         {
-            title: 'Итого',
+            title: 'Цена, ₽',
             key: 'purchase_total',
-            width: 80,
+            width: 128,
             sorter: (a, b) => {
                 const aTotal = purchaseTotal(a, deliveryCost) ?? Number.POSITIVE_INFINITY;
                 const bTotal = purchaseTotal(b, deliveryCost) ?? Number.POSITIVE_INFINITY;
                 return aTotal - bTotal;
             },
+            defaultSortOrder: 'ascend',
             render: (_, record) => {
                 const total = purchaseTotal(record, deliveryCost);
+                const costs = record.is_own_price ? null : calcPurchaseCosts(record, deliveryCost);
+                const extras = Boolean(costs && (costs.delivery || costs.vat));
+                const lowMargin = !record.is_own_price && isLowMarginPurchase(record.price);
                 return total == null ? '—' : (
-                    <Tooltip title={record.is_own_price ? 'Цена нашего прайса' : 'Цена закупки + доставка + НДС'}>
-                        <strong>{formatMoney(total)}</strong>
-                    </Tooltip>
+                    <div style={{ lineHeight: 1.25 }}>
+                        <Tooltip title={record.is_own_price ? 'Цена нашего прайса' : 'Цена закупки + доставка + НДС'}>
+                            <strong>{formatMoney(total)}</strong>
+                        </Tooltip>
+                        {(extras || lowMargin) && (
+                            <div className="autopart-offers-source-meta">
+                                {lowMargin ? renderPurchasePrice(record.price) : formatMoney(record.price)}
+                                {extras && costs.delivery ? ` · дост ${Math.round(costs.delivery)}` : ''}
+                                {extras && costs.vat ? (
+                                    <Tooltip title={`НДС ${costs.percent}% от цены закупки`}>
+                                        <span>{` · НДС ${Math.round(costs.vat)}`}</span>
+                                    </Tooltip>
+                                ) : null}
+                            </div>
+                        )}
+                    </div>
                 );
             },
         },
         {
-            title: 'Кол-во',
+            title: 'Шт.',
             dataIndex: 'quantity',
             key: 'quantity',
-            width: 56,
+            width: 64,
             sorter: (a, b) => {
                 const aQty = Number(a.quantity ?? Number.NEGATIVE_INFINITY);
                 const bQty = Number(b.quantity ?? Number.NEGATIVE_INFINITY);
@@ -4642,9 +4617,9 @@ const AutopartOffers = () => {
             ),
         },
         {
-            title: 'Срок',
+            title: 'Дней',
             key: 'delivery',
-            width: 62,
+            width: 70,
             sorter: (a, b) => {
                 const aVal = Number(a.min_delivery_day ?? a.max_delivery_day ?? Number.POSITIVE_INFINITY);
                 const bVal = Number(b.min_delivery_day ?? b.max_delivery_day ?? Number.POSITIVE_INFINITY);
@@ -4656,20 +4631,13 @@ const AutopartOffers = () => {
                 if (min == null && max == null) {
                     return '—';
                 }
-                return `${min ?? '?'} - ${max ?? '?'}`;
+                return min === max ? `${min}` : `${min ?? '?'}–${max ?? '?'}`;
             },
-        },
-        {
-            title: 'Обновлён',
-            dataIndex: 'pricelist_date',
-            key: 'pricelist_date',
-            width: 72,
-            render: (value) => formatShortDate(value),
         },
         {
             title: '',
             key: 'price_history',
-            width: 48,
+            width: 36,
             render: (_, record) => (
                 <Tooltip title="График цен">
                     <Button
@@ -4685,7 +4653,7 @@ const AutopartOffers = () => {
         {
             title: '',
             key: 'add_to_cart',
-            width: 48,
+            width: 44,
             render: (_, record) => {
                 const cartKey = buildCartKey('supplier', record);
                 const currentQuantity = cartItems.find(
@@ -4714,6 +4682,7 @@ const AutopartOffers = () => {
                         <div>
                             <div style={{ fontWeight: 500 }}>{record.provider_name}</div>
                             <div style={{ color: '#b45309', fontSize: 12 }}>
+                                {formatShortDate(record.pricelist_date)} ·{' '}
                                 {record.provider_config_name || 'Основной прайс'} ·
                                 {' '}нет в свежем прайсе
                             </div>
@@ -5968,7 +5937,7 @@ const AutopartOffers = () => {
                     size="small"
                     pagination={{ pageSize: 20, showSizeChanger: false }}
                     tableLayout="fixed"
-                    scroll={{ x: 820 }}
+                    scroll={{ x: 760 }}
                 />
             </Spin>
             </section>

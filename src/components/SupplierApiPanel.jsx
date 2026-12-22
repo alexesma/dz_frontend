@@ -48,7 +48,9 @@ function Orders({ service }) {
 }
 
 export default function SupplierApiPanel({ service }) {
-    const { title, secret, hint } = SUPPLIER_APIS[service];
+    const {
+        title, secret, hint, note = '', names = [normalize(SUPPLIER_APIS[service].title)],
+    } = SUPPLIER_APIS[service];
     const [state, setState] = useState(null);
     const [providers, setProviders] = useState([]);
     const [changing, setChanging] = useState(false);
@@ -109,7 +111,7 @@ export default function SupplierApiPanel({ service }) {
         </Space>;
     }
     const suggested = !state.provider_id && providers.find((row) => (
-        normalize(`${row.name} ${row.legal_name}`).includes(normalize(title))));
+        names.some((name) => normalize(`${row.name} ${row.legal_name}`).includes(name))));
     return <Space direction="vertical" style={{ width: '100%' }}>
         {error && <Alert showIcon type="error" message={error} />}
         <Space wrap>
@@ -131,7 +133,7 @@ export default function SupplierApiPanel({ service }) {
         {!state.provider_id && !suggested && <Alert showIcon type="warning"
             message={`Выберите поставщика, на которого записывать заказы ${title}. Без этого заказать нельзя.`} />}
         <Alert showIcon type="info" message="Как заказывать"
-            description={`Откройте «Прайсы по артикулу», найдите номер и добавьте предложение ${title} в корзину. Заказ уходит по API и виден в «Отслеживании заказов».`} />
+            description={`Откройте «Прайсы по артикулу», найдите номер и добавьте предложение ${title} в корзину. Заказ уходит по API и виден в «Отслеживании заказов».${note}`} />
         <Orders service={service} />
     </Space>;
 }

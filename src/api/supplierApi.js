@@ -13,6 +13,13 @@ export const SUPPLIER_APIS = {
         hint: 'Ваш логин на all4car.ru и код доступа к веб-сервисам. Код выдаёт поставщик: '
             + 'office@all4car.ru, тема «WEB сервис». Сервис All4car работает без шифрования (http).',
     },
+    forum_auto: {
+        title: 'Forum-Auto', secret: 'Пароль API',
+        hint: 'Логин и пароль от веб-сервиса Форум-Авто: их выдают при подключении к API.',
+        names: ['forumauto', 'форумавто'],
+        note: ' Корзины на сайте Форум-Авто нет: заказ создаётся сразу. В списке ниже только '
+            + 'действующие заказы, выданные и отменённые сервис не отдаёт.',
+    },
 };
 
 export const getSupplierApiStatus = (service) => api.get(`${root}/${service}/status`);
