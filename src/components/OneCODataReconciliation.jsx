@@ -10,7 +10,7 @@ const labels = {
     incomplete: ['Неполная проверка', 'gold'], missing: ['Не найден в УНФ', 'orange'],
     ambiguous: ['Неоднозначный GUID', 'red'],
 };
-const catalogLabels = { organization: 'Организации', counterparty: 'Контрагенты', contract: 'Договоры', product: 'Номенклатура' };
+const catalogLabels = { organization: 'Организации', counterparty: 'Контрагенты', contract: 'Договоры', product: 'Номенклатура', warehouse: 'Склады' };
 const documentLabels = {
     shipment: 'Реализация', supplier_receipt: 'Поступление', customer_order: 'Заказ клиента',
     supplier_order: 'Заказ поставщику', customer_return: 'Возврат клиента',

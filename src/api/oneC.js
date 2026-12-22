@@ -129,3 +129,6 @@ export const createOneCOpeningBalance = (documentDate) =>
 
 export const getOneCODataReconciliation = (params = {}) =>
     api.get('/1c/odata-bridge/reconciliation', { params });
+
+export const getOneCODataBalances = (params = {}) =>
+    api.get('/1c/odata-bridge/balances', { params });
