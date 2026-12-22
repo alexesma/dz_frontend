@@ -663,7 +663,10 @@ const TrackingOrderHistoryTable = ({
                         );
                     }
                     return (
-                        statusSelect
+                        <div>
+                            {statusSelect}
+                            {externalHint}
+                        </div>
                     );
                 },
             }

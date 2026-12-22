@@ -68,6 +68,8 @@ import {
 } from '../api/orderTracking';
 import TrackingOrderHistoryTable from './TrackingOrderHistoryTable';
 import TurnoverTooltip from './TurnoverTooltip';
+import TissOrderButton from './TissOrderButton';
+import { getTissSearch } from '../api/tiss';
 import AutopartCreateFromSite from './AutopartCreateFromSite';
 import { PartPhotoBadge } from './PartPhotos';
 import { resolveDragonzapPhotoUrl } from '../api';
@@ -1014,6 +1016,8 @@ const AutopartOffers = () => {
     const { user } = useAuth();
     const [offers, setOffers] = useState([]);
     const [historicalOffers, setHistoricalOffers] = useState([]);
+    const [tissOffers, setTissOffers] = useState([]);
+    const tissRequest = useRef(0);
     const [trackingHistory, setTrackingHistory] = useState([]);
     const [trackingHistoryLoading, setTrackingHistoryLoading] = useState(false);
     const [trackingInsights, setTrackingInsights] = useState(null);
@@ -2972,6 +2976,37 @@ const AutopartOffers = () => {
         };
     }, [oemInput]);
 
+    // TISS отвечает несколько секунд: таблица прайсов его не ждёт.
+    const loadTissOffers = async (oem) => {
+        const request = ++tissRequest.current;
+        setTissOffers([]);
+        try {
+            const { data } = await getTissSearch(oem);
+            if (request !== tissRequest.current) return;
+            setTissOffers(data.items.map((offer) => ({
+                tiss: offer,
+                autopart_id: null,
+                provider_id: data.provider_id,
+                provider_name: data.provider_name || 'TISS',
+                provider_config_name: `API TISS · ${offer.warehouse || ''}`,
+                oem_number: offer.oem_number,
+                brand_name: offer.brand_name,
+                name: offer.name,
+                price: offer.price,
+                quantity: offer.quantity,
+                multiplicity: offer.multiplicity,
+                min_delivery_day: offer.delivery_days,
+                max_delivery_day: offer.delivery_days,
+                pricelist_date: new Date().toISOString().slice(0, 10),
+            })));
+        } catch (error) {
+            // только администраторы видят TISS; остальным 403 — не ошибка
+            if (request === tissRequest.current && error?.response?.status !== 403) {
+                message.warning(error?.response?.data?.detail || 'TISS не ответил');
+            }
+        }
+    };
+
     const pushOemHistory = useCallback((value) => {
         const normalized = String(value || '').trim();
         if (!normalized) {
@@ -3182,6 +3217,7 @@ const AutopartOffers = () => {
         setSiteBrandCandidates([]);
         setSiteBrandWarning(null);
         setBestSupplierQty(1);
+        loadTissOffers(oemValue);
         try {
             const { data } = await getAutopartOffers(
                 oemValue,
@@ -3965,7 +4001,7 @@ const AutopartOffers = () => {
         const minQty = localFilters.minQty;
         const maxDelivery = localFilters.maxDelivery;
 
-        return offers.filter((item) => {
+        return [...offers, ...tissOffers].filter((item) => {
             const brandValue = (item.brand_name || '').toLowerCase();
             const providerValue = (item.provider_name || '').toLowerCase();
             const priceValue = Number(item.price ?? Number.NaN);
@@ -4002,7 +4038,7 @@ const AutopartOffers = () => {
             }
             return true;
         });
-    }, [offers, localFilters]);
+    }, [offers, tissOffers, localFilters]);
 
     const comparisonSnapshots = useMemo(() => {
         const summarize = (rows, { quantityKey, getLabel }) => {
@@ -4629,8 +4665,11 @@ const AutopartOffers = () => {
         {
             title: '',
             key: 'add_to_cart',
-            width: 48,
+            width: 80,
             render: (_, record) => {
+                if (record.tiss) {
+                    return <TissOrderButton key={record.tiss.offerId} offer={record.tiss} />;
+                }
                 const cartKey = buildCartKey('supplier', record);
                 const currentQuantity = cartItems.find(
                     (item) => item.cart_key === cartKey
@@ -5903,7 +5942,8 @@ const AutopartOffers = () => {
                 <Table
                     className="autopart-offers-table"
                     rowKey={(record) =>
-                        `${record.autopart_id}-${record.provider_id}-${record.provider_config_id || 'base'}`
+                        record.tiss?.offerId
+                        || `${record.autopart_id}-${record.provider_id}-${record.provider_config_id || 'base'}`
                     }
                     columns={localColumns}
                     dataSource={filteredOffers}

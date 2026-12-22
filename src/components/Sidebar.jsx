@@ -71,6 +71,7 @@ const NAVIGATION_SEARCH_ITEMS = [
     { path: '/documents/outgoing', title: 'Реализации и черновики', section: 'Документы', keywords: 'реализация исходящие упд накладная эдо отправка' },
     { path: '/trips', title: 'Рейсы', section: 'Документы', keywords: 'рейс доставка погрузка коробки водитель машина этрн перевозка' },
     { path: '/documents/diadoc', title: 'Диадок', section: 'Документы', keywords: 'эдо контур упд', roles: ['admin'] },
+    { path: '/api-services', title: 'API сервисы', section: 'Интеграции', keywords: 'tiss тисс поставщик предложения заказы', roles: ['admin'] },
     { path: '/emex', title: 'Emex Supplier', section: 'Интеграции', keywords: 'эмекс заказы прайс инвойсы', roles: ['admin'] },
     { path: '/ozon', title: 'Ozon Seller', section: 'Интеграции', keywords: 'озон маркетплейс остатки возвраты начисления', roles: ['admin'] },
     { path: '/documents/1c', title: 'Обмен с 1С', section: 'Документы', keywords: 'интеграция выгрузка загрузка синхронизация', roles: ['admin'] },
@@ -189,6 +190,7 @@ const Sidebar = () => {
         if (path.startsWith('/documents/outgoing')) return 'documents-outgoing';
         if (path.startsWith('/trips')) return 'trips';
         if (path.startsWith('/documents/diadoc')) return 'documents-diadoc';
+        if (path.startsWith('/api-services')) return 'api-services';
         if (path.startsWith('/emex')) return 'emex';
         if (path.startsWith('/ozon')) return 'ozon';
         if (path.startsWith('/documents/1c')) return 'documents-1c';
@@ -380,6 +382,11 @@ const Sidebar = () => {
             {user.role === 'admin' && (
                 <Menu.Item key="ozon" icon={<CloudSyncOutlined />}>
                     <Link to="/ozon">Ozon Seller</Link>
+                </Menu.Item>
+            )}
+            {user.role === 'admin' && (
+                <Menu.Item key="api-services" icon={<CloudSyncOutlined />}>
+                    <Link to="/api-services">API сервисы</Link>
                 </Menu.Item>
             )}
             {user.role === 'admin' && (
