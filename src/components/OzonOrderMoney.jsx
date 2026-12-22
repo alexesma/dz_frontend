@@ -83,13 +83,13 @@ const OzonOrderMoney = () => {
                 <span>Ждём начислений по заказам на <strong>{rub(sum('waiting', 'order_amount'))}</strong></span>
             </Space>
             <Table size="small" rowKey="key" loading={busy === 'load'} dataSource={rows}
-                scroll={{ x: 800 }} pagination={{ pageSize: 50, showSizeChanger: false, hideOnSinglePage: true }}
+                scroll={{ x: 1000 }} pagination={{ pageSize: 50, showSizeChanger: false, hideOnSinglePage: true }}
                 columns={[
                     { title: 'Заказ', dataIndex: 'posting_number', width: 190, render: (value, row) => (
                         <div><Typography.Text copyable>{value}</Typography.Text>
                             <div><Typography.Text type="secondary">{day(row.date)}</Typography.Text></div></div>
                     ) },
-                    { title: 'Позиция', dataIndex: 'offer_id', render: (value, row) => (
+                    { title: 'Позиция', dataIndex: 'offer_id', width: 280, render: (value, row) => (
                         <div>{value}<div><Typography.Text type="secondary">{row.name}</Typography.Text></div></div>
                     ) },
                     { title: 'Шт.', dataIndex: 'quantity', width: 60 },
