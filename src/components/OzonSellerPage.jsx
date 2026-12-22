@@ -11,6 +11,7 @@ import dayjs from 'dayjs';
 import OzonBulkPrices from './OzonBulkPrices';
 import OzonKitDialog from './OzonKitDialog';
 import OzonLabelPreview from './OzonLabelPreview';
+import OzonOrderMoney from './OzonOrderMoney';
 import OzonReports from './OzonReports';
 import OzonStockSettings from './OzonStockSettings';
 import OzonLegalEntityDialog from './OzonLegalEntityDialog';
@@ -33,6 +34,7 @@ const TABS = [
     { key: 'returns', label: 'Возвраты' },
     { key: 'products', label: 'Товары и остатки' },
     { key: 'warehouses', label: 'Склады' },
+    { key: 'order-money', label: 'Деньги по заказам' },
     { key: 'finance', label: 'Начисления' },
     { key: 'cash-flow', label: 'Движение денег' },
     { key: 'stock', label: 'Журнал остатков' },
@@ -559,7 +561,7 @@ export default function OzonSellerPage() {
     }, []);
 
     useEffect(() => {
-        if (!configured || dataset === 'reports') return;
+        if (!configured || ['reports', 'order-money'].includes(dataset)) return;
         let active = true;
         setLoading(true);
         setError('');
@@ -840,7 +842,7 @@ export default function OzonSellerPage() {
             <Tabs activeKey={dataset} tabBarGutter={20} onChange={changeTab} items={TABS.map((tab) => ({
                 ...tab, disabled: syncing && tab.key !== dataset,
             }))} />
-            {dataset === 'reports' ? <OzonReports writesEnabled={configuration.product_writes} fboWritesEnabled={configuration.fbo_writes} /> : <>
+            {dataset === 'order-money' ? <OzonOrderMoney /> : dataset === 'reports' ? <OzonReports writesEnabled={configuration.product_writes} fboWritesEnabled={configuration.fbo_writes} /> : <>
             <div className="ozon-toolbar">
                 <Input.Search className="ozon-search" placeholder={dataset === 'products' ? 'Артикул Ozon'
                         : dataset === 'warehouses' ? 'Номер или название склада'

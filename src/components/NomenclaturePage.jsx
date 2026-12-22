@@ -1526,7 +1526,11 @@ const NomenclaturePage = () => {
                             <Descriptions bordered size="small" column={{ xs: 1, sm: 2, lg: 3 }} style={{ marginBottom: 16 }}>
                                 <Descriptions.Item label="Закупочная цена">{fmtPrice(detail.purchase_price)} ₽</Descriptions.Item>
                                 <Descriptions.Item label="Розничная цена">{fmtPrice(detail.retail_price)} ₽</Descriptions.Item>
-                                <Descriptions.Item label="Оптовая цена">{fmtPrice(detail.wholesale_price)} ₽</Descriptions.Item>
+                                <Descriptions.Item label="Оптовая цена">
+                                    {detail.wholesale_price || !detail.wholesale_price_pricelist
+                                        ? `${fmtPrice(detail.wholesale_price)} ₽`
+                                        : <>{fmtPrice(detail.wholesale_price_pricelist)} ₽ <Text type="secondary">из прайса</Text></>}
+                                </Descriptions.Item>
                                 <Descriptions.Item label="Кратность">{detail.multiplicity ?? '—'}</Descriptions.Item>
                                 <Descriptions.Item label="Минимальный остаток">{detail.minimum_balance ?? '—'}</Descriptions.Item>
                                 <Descriptions.Item label="Места хранения">{(detail.storage_locations || []).join(', ') || '—'}</Descriptions.Item>
