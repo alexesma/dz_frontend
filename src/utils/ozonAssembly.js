@@ -22,18 +22,22 @@ async function readTail(blob) {
 
 // Этикетка есть только у собранных в Ozon отправлений. По четыре запроса
 // сразу, чтобы не упереться в ограничения Ozon.
-export async function loadOzonLabels(numbers) {
+export async function loadOzonLabels(numbers, attempts = 1) {
     const found = new Map();
     const failed = [];
     const queue = [...numbers];
     await Promise.all([1, 2, 3, 4].map(async () => {
         while (queue.length) {
             const number = queue.shift();
-            try {
-                const { data } = await getOzonBatchLabel(number);
-                found.set(number, { blob: data, tail: await readTail(data).catch(() => '') });
-            } catch {
-                failed.push(number);
+            for (let attempt = 1; attempt <= attempts; attempt += 1) {
+                try {
+                    const { data } = await getOzonBatchLabel(number);
+                    found.set(number, { blob: data, tail: await readTail(data).catch(() => '') });
+                    break;
+                } catch {
+                    if (attempt === attempts) failed.push(number);
+                    else await new Promise((resolve) => setTimeout(resolve, 3000));
+                }
             }
         }
     }));

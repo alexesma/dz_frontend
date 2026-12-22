@@ -1,11 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Input, Space, Table, Tag, Typography } from 'antd';
-import { PrinterOutlined, ReloadOutlined } from '@ant-design/icons';
+import { ReloadOutlined } from '@ant-design/icons';
 import { getOzonBatch, getOzonBatchLabel, scanOzonBatch } from '../api/ozon';
 import OzonLabelPreview from './OzonLabelPreview';
-import { openLabelPrintWindow } from '../utils/labelPrint';
-import { loadOzonLabels, pickSheetHtml } from '../utils/ozonAssembly';
-import { buildCustomLabelDocument, freshDefaultForm, usePrintForm } from '../utils/printFormTemplates';
+import OzonRunPanel from './OzonRunPanel';
 
 const errorText = (error) => error.response?.data?.detail || 'Не удалось выполнить операцию';
 
@@ -18,8 +16,6 @@ const OzonBatchPage = () => {
     const [error, setError] = useState('');
     const [autoLabel, setAutoLabel] = useState(true);
     const [label, setLabel] = useState(null);
-    const [printing, setPrinting] = useState('');
-    const itemForm = usePrintForm('ozon_item');
     const input = useRef(null);
     const queue = useRef(Promise.resolve());
 
@@ -35,53 +31,6 @@ const OzonBatchPage = () => {
         filename: `ozon-${number}.pdf`,
         load: () => getOzonBatchLabel(number),
     });
-
-    const sheet = batch.sheet || [];
-    const assembled = [...new Set(sheet.filter((row) => row.assembled).map((row) => row.posting_number))];
-    const waiting = new Set(sheet.filter((row) => !row.assembled).map((row) => row.posting_number)).size;
-
-    const reportMissing = (failed) => setError(failed.length
-        ? `Ozon не отдал этикетку: ${failed.join(', ')}` : '');
-
-    // Окно открываем сразу по клику, иначе браузер его заблокирует.
-    const printSheet = async () => {
-        const popup = window.open('', '_blank');
-        if (!popup) { setError('Разрешите всплывающие окна для печати'); return; }
-        popup.document.write('<p>Готовим лист сборки…</p>');
-        setPrinting('sheet');
-        const { found, failed } = await loadOzonLabels(assembled);
-        popup.document.open();
-        popup.document.write(pickSheetHtml(sheet, found));
-        popup.document.close();
-        reportMissing(failed);
-        setPrinting('');
-    };
-
-    const printOzonLabels = () => setLabel({
-        title: `Этикетки Ozon · ${assembled.length}`,
-        filename: 'ozon-labels.pdf',
-        load: async () => {
-            const { found, failed } = await loadOzonLabels(assembled);
-            reportMissing(failed);
-            // в порядке листа сборки
-            const files = assembled.map((number) => found.get(number)?.blob).filter(Boolean);
-            if (!files.length) throw new Error('Ozon не отдал ни одной этикетки');
-            return { data: files };
-        },
-    });
-
-    const printOwnLabels = async () => {
-        setPrinting('own');
-        const { found, failed } = await loadOzonLabels(assembled);
-        const items = batch.labels.map((row) => ({
-            ...row, barcode: row.offer_id, last4: found.get(row.posting_number)?.tail || '',
-        }));
-        const html = buildCustomLabelDocument(
-            itemForm || freshDefaultForm('ozon_item'), items, 'Этикетки на товары Ozon',
-        );
-        reportMissing(failed);
-        setPrinting(openLabelPrintWindow(html) ? '' : 'blocked');
-    };
 
     // Сканер шлёт коды быстрее, чем отвечает сервер: обрабатываем по очереди.
     const mark = (payload, value) => {
@@ -115,14 +64,15 @@ const OzonBatchPage = () => {
             <Space wrap>
                 <Typography.Title level={4} style={{ margin: 0 }}>Сборка Ozon</Typography.Title>
                 <Button icon={<ReloadOutlined />} onClick={load}>Обновить</Button>
-                <Button icon={<PrinterOutlined />} disabled={!sheet.length}
-                    loading={printing === 'sheet'} onClick={printSheet}>Лист сборки</Button>
-                <Button icon={<PrinterOutlined />} disabled={!assembled.length}
-                    onClick={printOzonLabels}>Этикетки Ozon</Button>
-                <Button icon={<PrinterOutlined />} disabled={!batch.labels?.length}
-                    loading={printing === 'own'} onClick={printOwnLabels}>Наши этикетки</Button>
                 <Typography.Text type="secondary">Осталось собрать: {total - picked} шт.</Typography.Text>
             </Space>
+            <OzonRunPanel newCount={new Set((batch.sheet || []).map((row) => row.posting_number)).size}
+                onChanged={load}
+                onOzonLabels={(files) => setLabel({
+                    title: `Этикетки Ozon · ${files.length}`,
+                    filename: 'ozon-labels.pdf',
+                    load: async () => ({ data: files }),
+                })} />
             <Card size="small">
                 <Input ref={input} autoFocus size="large" value={code} onPressEnter={scan}
                     onChange={(event) => setCode(event.target.value)}
@@ -132,10 +82,6 @@ const OzonBatchPage = () => {
                     Сразу открывать этикетку отправления
                 </Checkbox>
             </Card>
-            {waiting > 0 && <Alert showIcon type="info"
-                message={`Ещё не собраны в Ozon: ${waiting}. Этикетки и 4 цифры появятся после сборки.`} />}
-            {printing === 'blocked' && <Alert showIcon type="warning"
-                message="Разрешите всплывающие окна и нажмите «Наши этикетки» ещё раз" />}
             {error && <Alert showIcon type="error" message={error} />}
             {last && <Alert showIcon type={last.warning ? 'warning' : 'success'}
                 message={`Отправление ${last.posting_number}: ${last.packed ? 'собрано и упаковано'

@@ -42,6 +42,14 @@ export const getOzonBatchLabel = (number) => blobErrors(
         responseType: 'blob',
     }),
 );
+export const runOzonBatch = () =>
+    api.post('/customer-orders/assembly/ozon-batch/run', null, { timeout: 600000 });
+export const getOzonRuns = () => api.get('/customer-orders/assembly/ozon-batch/runs');
+export const getOzonRun = (id) => api.get(`/customer-orders/assembly/ozon-batch/runs/${id}`);
+export const reportOzonNotFound = (number, data) => api.post(
+    `/customer-orders/assembly/ozon-batch/${encodeURIComponent(number)}/not-found`,
+    data, { timeout: 60000 },
+);
 export const createOzonReturn = (number) =>
     api.post(`/ozon/returns/${encodeURIComponent(number)}/draft`);
 export const matchOzonPayout = (period, index, data) =>

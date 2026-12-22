@@ -366,6 +366,7 @@ function columnsFor(dataset, canWrite, setOffer, offers, onPhotos, openCard, ope
                     Заказ {row.data.order_number}
                 </span>}
                 {compact && <StatusBadge value={row.status} cancellation={row.data.cancellation} />}
+                {row.workflow?.not_found && <span><Tag color="red">Не нашли</Tag></span>}
                 {row.workflow_error && <span className="ozon-line ozon-order-warning" title={row.workflow_error}>
                     <WarningOutlined /> Требует внимания
                 </span>}
