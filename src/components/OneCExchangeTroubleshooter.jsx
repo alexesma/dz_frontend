@@ -1,3 +1,4 @@
+import OpenInOneC from './OpenInOneC';
 import React, { useEffect, useState } from 'react';
 import { Alert, Button, Descriptions, Modal, Popconfirm, Space, Spin, Tag, Typography } from 'antd';
 import { Link } from 'react-router-dom';
@@ -52,7 +53,7 @@ export default function OneCExchangeTroubleshooter({ row, onClose, onRetry, onRe
             {row.document_number && <Descriptions.Item label="Исходный номер">{row.document_number}</Descriptions.Item>}
             {row.party_id && <Descriptions.Item label="Контрагент"><Link to={`/${row.party_role === 'customer' ? 'customers' : 'providers'}/${row.party_id}/edit`}>{row.party_name || `№${row.party_id}`}</Link></Descriptions.Item>}
             <Descriptions.Item label="Событие">{row.id}</Descriptions.Item>
-            <Descriptions.Item label="Номер УНФ">{row.ed_unf_number || 'Не получен'}</Descriptions.Item>
+            <Descriptions.Item label="Номер УНФ">{row.ed_unf_number || 'Не получен'} {row.ed_message_no && <OpenInOneC size="small" type={row.entity_type} id={row.entity_id} />}</Descriptions.Item>
             <Descriptions.Item label="Пакет">{row.ed_message_no || 'Ещё не отправлен'}</Descriptions.Item>
             <Descriptions.Item label="Исходное сообщение"><Text copyable>{row.ed_last_error}</Text></Descriptions.Item>
         </Descriptions>

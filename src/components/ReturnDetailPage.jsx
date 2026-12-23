@@ -1,3 +1,4 @@
+import OpenInOneC from './OpenInOneC';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Alert,
@@ -650,6 +651,7 @@ const ReturnDetailPage = ({ kind }) => {
                         </Space>
                     </div>
                     <Space wrap>
+                        <OpenInOneC type={isCustomer ? "customer_return" : "supplier_return"} id={detail.id} />
                         <Button onClick={() => navigate('/warehouse/returns')}>
                             К списку
                         </Button>

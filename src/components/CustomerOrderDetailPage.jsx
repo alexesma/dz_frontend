@@ -1,3 +1,4 @@
+import OpenInOneC from './OpenInOneC';
 import { OpenProductButton } from './AutopartPopup';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1305,7 +1306,7 @@ const CustomerOrderDetailPage = () => {
                         </Button>
                     )}
                 </div>
-                <Title level={3}>Заказ клиента</Title>
+                <Space><Title level={3}>Заказ клиента</Title><OpenInOneC type="customer_order" id={order?.id} /></Space>
                 {order?.pricelist_routing?.basis === 'review_required' && (
                     <Alert
                         type="warning"

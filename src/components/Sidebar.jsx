@@ -78,6 +78,7 @@ const NAVIGATION_SEARCH_ITEMS = [
     { path: '/customer-orders/stock/wb', title: 'Сборка WB', section: 'Заказы', keywords: 'wildberries вб скан лист стикеры маркировка', roles: ['admin'] },
     { path: '/yandex', title: 'Яндекс Маркет', section: 'Интеграции', keywords: 'яндекс маркет маркетплейс заказы fbs dbs ярлыки отгрузки', roles: ['admin'] },
     { path: '/wildberries', title: 'Wildberries', section: 'Интеграции', keywords: 'вайлдберриз wb вб маркетплейс заказы fbs стикеры поставки', roles: ['admin'] },
+    { path: '/documents/1c/workspace', title: 'Рабочее место 1С', section: 'Документы', keywords: 'унф веб клиент бухгалтерия' },
     { path: '/documents/1c', title: 'Обмен с 1С', section: 'Документы', keywords: 'интеграция выгрузка загрузка синхронизация', roles: ['admin'] },
     { path: '/providers', title: 'Поставщики', section: 'Контрагенты', keywords: 'прайсы закупки инн реквизиты объединение' },
     { path: '/customers', title: 'Клиенты', section: 'Контрагенты', keywords: 'покупатели опт розница инн реквизиты объединение' },
@@ -201,6 +202,7 @@ const Sidebar = () => {
         if (path.startsWith('/ozon')) return 'ozon';
         if (path.startsWith('/yandex')) return 'yandex';
         if (path.startsWith('/wildberries')) return 'wildberries';
+        if (path.startsWith('/documents/1c/workspace')) return 'documents-1c-workspace';
         if (path.startsWith('/documents/1c')) return 'documents-1c';
         if (path.startsWith('/customer-orders')) return 'customer-orders';
         if (path.startsWith('/providers') || path.startsWith('/provider-configs')) return '4';
@@ -381,6 +383,9 @@ const Sidebar = () => {
                         <Link to="/documents/diadoc">Диадок</Link>
                     </Menu.Item>
                 )}
+                <Menu.Item key="documents-1c-workspace" icon={<DatabaseOutlined />}>
+                    <Link to="/documents/1c/workspace">Рабочее место 1С</Link>
+                </Menu.Item>
                 {user.role === 'admin' && (
                     <Menu.Item key="documents-1c" icon={<DatabaseOutlined />}>
                         <Link to="/documents/1c">Обмен с 1С</Link>

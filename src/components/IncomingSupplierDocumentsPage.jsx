@@ -1,3 +1,4 @@
+import OpenInOneC from './OpenInOneC';
 import { OpenProductButton } from './AutopartPopup';
 import { ProviderLink, SupplierOrderLink } from './EmbeddedPopups';
 import CountrySelect from './CountrySelect';
@@ -1631,6 +1632,7 @@ const IncomingSupplierDocumentsPage = () => {
                     detailReceipt ? (
                         <Space>
                             <span>Документ поступления #{detailReceipt.id}</span>
+                            <OpenInOneC type="supplier_receipt" id={detailReceipt.id} />
                             {detailReceipt.posted_at
                                 ? <Tag color="green">Проведен</Tag>
                                 : <Tag color="gold">Документ</Tag>}

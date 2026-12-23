@@ -54,6 +54,7 @@ import { WB, YANDEX } from './utils/marketplaces';
 import ApiServicesPage from './components/ApiServicesPage';
 import EmexPage from './components/EmexPage';
 import OneCExchangePage from './components/OneCExchangePage';
+import OneCWorkspacePage from './components/OneCWorkspacePage';
 import TripsPage from './components/TripsPage';
 import CustomerOrdersPage from './components/CustomerOrdersPage';
 import CustomerOrderDetailPage from './components/CustomerOrderDetailPage';
@@ -224,6 +225,7 @@ const AppRoutes = () => (
         <Route path="/yandex" element={<RequireAdmin><YandexPage /></RequireAdmin>} />
         <Route path="/wildberries" element={<RequireAdmin><WbPage /></RequireAdmin>} />
         <Route path="/documents/1c" element={<RequireAdmin><OneCExchangePage /></RequireAdmin>} />
+        <Route path="/documents/1c/workspace" element={<RequireAuth><OneCWorkspacePage /></RequireAuth>} />
         <Route path="/trips" element={<RequireAuth><TripsPage /></RequireAuth>} />
 
         {/* Providers */}

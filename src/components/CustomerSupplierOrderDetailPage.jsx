@@ -1,3 +1,4 @@
+import OpenInOneC from './OpenInOneC';
 import SupplierReorder from './SupplierReorder';
 import { OpenProductButton } from './AutopartPopup';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -490,7 +491,7 @@ const CustomerSupplierOrderDetailPage = () => {
                         </Popconfirm>
                     )}
                 </div>
-                <Title level={3}>Заказ поставщику</Title>
+                <Space><Title level={3}>Заказ поставщику</Title><OpenInOneC type="supplier_order" id={order?.id} /></Space>
                 {order ? (
                     <>
                         <Descriptions

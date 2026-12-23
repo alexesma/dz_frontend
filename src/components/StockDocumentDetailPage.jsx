@@ -1,3 +1,4 @@
+import OpenInOneC from './OpenInOneC';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     Alert,
@@ -574,6 +575,7 @@ const StockDocumentDetailPage = () => {
                 </Col>
                 <Col>
                     <Space>
+                        <OpenInOneC type="stock_document" id={doc.id} />
                         {isEditable && (
                             <>
                                 <Button
