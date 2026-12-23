@@ -1,4 +1,5 @@
 import OpenInOneC from './OpenInOneC';
+import OneCState from './OneCState';
 import { OpenProductButton } from './AutopartPopup';
 import { ProviderLink, SupplierOrderLink } from './EmbeddedPopups';
 import CountrySelect from './CountrySelect';
@@ -1010,7 +1011,7 @@ const IncomingSupplierDocumentsPage = () => {
                 <Space size={[0, 2]} wrap>
                     {row.is_technical
                         ? (
-                            <Tooltip title="Приход под реализацию из УПД: товар ещё не оприходован настоящим поступлением. В УНФ не уходит, заменится настоящим автоматически.">
+                            <Tooltip title="Приход под реализацию из УПД: товар ещё не оприходован настоящим поступлением. В 1С уходит оприходованием, заменится настоящим автоматически.">
                                 <Tag color={row.replaced_at ? 'default' : 'purple'}>
                                     {row.replaced_at ? 'Технический (заменён)' : 'Технический'}
                                 </Tag>
@@ -1030,6 +1031,10 @@ const IncomingSupplierDocumentsPage = () => {
                     <ReceiptMarkingBadge receipt={row} />
                 </Space>
             ),
+        },
+        {
+            title: '1С', key: 'one_c', width: '11%',
+            render: (_, row) => <OneCState value={row.one_c} />,
         },
         ...(canUseDiadoc ? [{
             title: 'Источник', key: 'source', width: '14%',
