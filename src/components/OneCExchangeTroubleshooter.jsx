@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Button, Descriptions, Modal, Popconfirm, Space, Spin, Tag, Typography } from 'antd';
 import { Link } from 'react-router-dom';
-import { getOneCMappingReport } from '../api/oneC';
+import { getOneCMappingReport, getOneCPostingStock } from '../api/oneC';
+import dayjs from 'dayjs';
 import { exchangeProblem } from '../utils/oneCExchangeProblem';
 
 const { Text, Paragraph } = Typography;
@@ -20,15 +21,19 @@ const documentPath = (row) => ({
 export default function OneCExchangeTroubleshooter({ row, onClose, onRetry, onResend, busy }) {
     const [report, setReport] = useState(null);
     const [loading, setLoading] = useState(false);
+    const [stock, setStock] = useState(null);
     useEffect(() => {
         setReport(null);
-        if (!row || row.ed_message_no) return undefined;
+        setStock(null);
+        if (!row) return undefined;
         let cancelled = false;
         setLoading(true);
-        getOneCMappingReport(row.id).then(({ data }) => {
-            if (!cancelled) setReport(data);
+        const posting = Boolean(row.ed_message_no);
+        const request = posting ? getOneCPostingStock(row.id) : getOneCMappingReport(row.id);
+        request.then(({ data }) => {
+            if (!cancelled) (posting ? setStock : setReport)(data);
         }).catch(() => {
-            if (!cancelled) setReport({ unavailable: true });
+            if (!cancelled) (posting ? setStock : setReport)({ unavailable: true });
         }).finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
     }, [row]);
@@ -51,7 +56,7 @@ export default function OneCExchangeTroubleshooter({ row, onClose, onRetry, onRe
             <Descriptions.Item label="Пакет">{row.ed_message_no || 'Ещё не отправлен'}</Descriptions.Item>
             <Descriptions.Item label="Исходное сообщение"><Text copyable>{row.ed_last_error}</Text></Descriptions.Item>
         </Descriptions>
-        {loading && !row.ed_message_no && <Spin size="small" />}
+        {loading && <Spin size="small" />}
         {report?.unavailable && <Text type="secondary">Не удалось получить дополнительную проверку полей.</Text>}
         {report?.problems?.length > 0 && <Space direction="vertical" size={4} style={{ width: '100%' }}>
             <Text strong>Проверка реквизитов сейчас</Text>
@@ -63,6 +68,13 @@ export default function OneCExchangeTroubleshooter({ row, onClose, onRetry, onRe
                 {issue.field === 'posted' ? 'Проведение: ожидается проведённый документ, УНФ сообщает, что он не проведён.' : issue.message || `${issue.field}: ${issue.expected ?? '—'} → ${issue.actual ?? '—'}`}
             </Paragraph>)}
         </Space>}
+        {stock?.available && <Alert type={stock.items.length ? 'warning' : 'info'} showIcon
+            style={{ marginTop: 12 }} message={stock.items.length ? 'Недостаточно товара по текущим остаткам УНФ' : 'По текущему снимку общего остатка хватает'}
+            description={<><Text type="secondary">Снимок {dayjs(stock.snapshot_at).format('DD.MM.YYYY HH:mm')}, суммарно по складам{stock.organization_scoped ? ' организации' : ' и организациям'}. Остаток на дату документа требуется проверить в УНФ.</Text>
+                {stock.items.map(item => <div key={item.ref}><Text strong>{item.article || item.name || item.ref}</Text> · требуется {item.required}, в наличии {item.available}</div>)}
+            </>} />}
+        {stock?.available === false && row.entity_type === 'shipment' && row.ed_unf_posted === false && <Text type="secondary">Нет точного исходного XML или полного снимка складских остатков для проверки.</Text>}
+        {stock?.unavailable && <Text type="secondary">Не удалось получить остатки УНФ.</Text>}
         {row.ed_message_no && <Paragraph type="secondary" style={{ marginTop: 12 }}>Подтверждение проведения обновляется автоматически через OData. Если 1С успешно проведёт уже созданный документ, повторная отправка не потребуется.</Paragraph>}
     </Modal>;
 }

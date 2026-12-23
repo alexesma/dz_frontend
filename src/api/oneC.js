@@ -152,3 +152,6 @@ export const importOneCODataDocument = (kind, ref) =>
 
 export const getOneCMappingReport = (eventId) =>
     api.get('/1c/enterprise-data/mapping-check', { params: { event_id: eventId } });
+
+export const getOneCPostingStock = (eventId) =>
+    api.get(`/1c/enterprise-data/posting-stock/${eventId}`);
