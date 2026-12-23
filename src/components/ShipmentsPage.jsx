@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import OneCState from './OneCState';
 import {
     Alert,
     Badge,
@@ -563,7 +564,7 @@ const ShipmentsPage = ({ title = 'Накладные на отгрузку' }) =
             dataIndex: 'sync_status',
             width: 104,
             render: (status, row) => (
-                row.status === 'imported' ? <Text type="secondary" style={{ fontSize: 12 }}>—</Text> : (
+                row.one_c || row.status === 'imported' ? <OneCState value={row.one_c} /> : (
                     <Space size={2} wrap={false}>
                         <Badge status={SYNC_COLORS[status] || 'default'} />
                         <Text style={{ fontSize: 12 }}>{SYNC_LABELS[status] || status}</Text>

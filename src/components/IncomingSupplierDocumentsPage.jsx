@@ -982,6 +982,28 @@ const IncomingSupplierDocumentsPage = () => {
     // ячейку в две строки (основное крупно, дополнительное серым мелко).
     const listLine = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
     const subText = { ...listLine, fontSize: 12, color: '#8c8c8c' };
+    const diadocCell = (row) => {
+        const doc = diadocByReceiptId[row.id];
+        if (!doc) {
+            return <Text type="secondary" style={{ fontSize: 12 }}>Почта / вручную</Text>;
+        }
+        return (
+            <Space size={4} wrap={false}>
+                <Tag color={DIADOC_STATUS_COLORS[doc.status] || 'default'} style={{ margin: 0, fontSize: 11 }}>
+                    {DIADOC_STATUS_LABELS[doc.status] || doc.status}
+                </Tag>
+                <Button
+                    type="link"
+                    size="small"
+                    style={{ padding: 0, height: 'auto', fontSize: 12 }}
+                    onClick={(e) => { e.stopPropagation(); navigate(`/documents/diadoc?tab=inbound&incomingId=${doc.id}`); }}
+                >
+                    Диадок #{doc.id}
+                </Button>
+            </Space>
+        );
+    };
+
     const columns = [
         {
             title: 'Документ', key: 'document', width: '15%',
@@ -1006,9 +1028,10 @@ const IncomingSupplierDocumentsPage = () => {
             ),
         },
         {
-            title: 'Статус', key: 'status', width: '15%',
+            title: 'Статус', key: 'status', width: '23%',
             render: (_, row) => (
-                <Space size={[0, 2]} wrap>
+                <div style={{ minWidth: 0 }}>
+                <Space size={[4, 2]} wrap>
                     {row.is_technical
                         ? (
                             <Tooltip title="Приход под реализацию из УПД: товар ещё не оприходован настоящим поступлением. В 1С уходит оприходованием, заменится настоящим автоматически.">
@@ -1018,8 +1041,8 @@ const IncomingSupplierDocumentsPage = () => {
                             </Tooltip>
                         )
                         : (row.posted_at
-                            ? <Tag color="green">Проведен</Tag>
-                            : <Tag color="gold">Документ</Tag>)}
+                            ? <Tag color="success" style={{ margin: 0 }}>Проведён</Tag>
+                            : <Tag color="gold" style={{ margin: 0 }}>Не проведён</Tag>)}
                     {(row.items || []).some((item) => item.document_pending) && (
                         <Tag color="orange">DOC_PENDING</Tag>
                     )}
@@ -1030,37 +1053,19 @@ const IncomingSupplierDocumentsPage = () => {
                     )}
                     <ReceiptMarkingBadge receipt={row} />
                 </Space>
+                {row.posted_at && (
+                    <div style={{ fontSize: 11, color: '#8c8c8c' }}>
+                        пров. {dayjs(row.posted_at).format('DD.MM.YYYY HH:mm')}
+                    </div>
+                )}
+                {canUseDiadoc && <div style={{ marginTop: 2 }}>{diadocCell(row)}</div>}
+                </div>
             ),
         },
         {
-            title: '1С', key: 'one_c', width: '11%',
+            title: '1С', key: 'one_c', width: 112,
             render: (_, row) => <OneCState value={row.one_c} />,
         },
-        ...(canUseDiadoc ? [{
-            title: 'Источник', key: 'source', width: '14%',
-            render: (_, row) => {
-                const doc = diadocByReceiptId[row.id];
-                if (!doc) {
-                    return <Text type="secondary">Почта / вручную</Text>;
-                }
-                return (
-                    <Space size={[0, 2]} wrap>
-                        <Tag color="blue">Диадок</Tag>
-                        <Tag color={DIADOC_STATUS_COLORS[doc.status] || 'default'}>
-                            {DIADOC_STATUS_LABELS[doc.status] || doc.status}
-                        </Tag>
-                        <Button
-                            type="link"
-                            size="small"
-                            style={{ padding: 0 }}
-                            onClick={() => navigate(`/documents/diadoc?tab=inbound&incomingId=${doc.id}`)}
-                        >
-                            #{doc.id}
-                        </Button>
-                    </Space>
-                );
-            },
-        }] : []),
         {
             title: 'Сумма / строк', key: 'total_sum', width: '11%', align: 'right',
             render: (_, row) => {
