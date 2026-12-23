@@ -103,6 +103,7 @@ const NAVIGATION_SEARCH_ITEMS = [
     { path: '/warehouse/production-waves', title: 'Волны выпуска DragonZap', section: 'Склад', keywords: 'производство план выпуск' },
     { path: '/warehouse/transfer', title: 'Перемещение', section: 'Склад', keywords: 'между складами ячейками перенос' },
     { path: '/inbox', title: 'Входящие письма', section: 'Почта', keywords: 'email почта вложения прайсы заказы' },
+    { path: '/finance/barter', title: 'Взаиморасчёты Автек', section: 'Финансы', keywords: 'бартер сверка взаимозачёт', roles: ['admin'] },
     { path: '/finance', title: 'Финансы', section: 'Финансы', keywords: 'счета оплаты задолженность деньги' },
     { path: '/process-architecture', title: 'Карта процессов', section: 'Система', keywords: 'схема интеграции архитектура обмен' },
     { path: '/admin/users', title: 'Пользователи', section: 'Админ', keywords: 'сотрудники роли доступ', roles: ['admin'] },
@@ -253,6 +254,7 @@ const Sidebar = () => {
         if (path.startsWith('/warehouse/production-waves')) return 'warehouse-production-waves';
         if (path.startsWith('/warehouse/transfer')) return 'warehouse-transfer';
         if (path.startsWith('/warehouse/overview')) return 'warehouse-overview';
+        if (path.startsWith('/finance/barter')) return 'barter';
         if (path.startsWith('/finance')) return 'finance';
         if (path.startsWith('/process-architecture')) return 'process-architecture';
         return '1';
@@ -497,6 +499,9 @@ const Sidebar = () => {
             <Menu.Item key="inbox" icon={<MailOutlined />}>
                 <Link to="/inbox">Входящие письма</Link>
             </Menu.Item>
+            {user.role === 'admin' && <Menu.Item key="barter" icon={<DollarOutlined />}>
+                <Link to="/finance/barter">Взаиморасчёты Автек</Link>
+            </Menu.Item>}
             <Menu.Item key="finance" icon={<DollarOutlined />}>
                 <Link to="/finance">Финансы</Link>
             </Menu.Item>

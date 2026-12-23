@@ -104,6 +104,7 @@ import ProductionWavesPage from './components/ProductionWavesPage';
 import TransferPage from './components/TransferPage';
 import StockOverviewPage from './components/StockOverviewPage';
 import FinancePage from './components/FinancePage';
+import BarterPage from './components/BarterPage';
 import InvoiceDetailPage from './components/InvoiceDetailPage';
 import ProcessArchitecturePage from './components/ProcessArchitecturePage';
 import GlobalScanner from './components/GlobalScanner';
@@ -312,6 +313,7 @@ const AppRoutes = () => (
         <Route path="/inbox" element={<RequireAuth><InboxPage /></RequireAuth>} />
 
         {/* Finance */}
+        <Route path="/finance/barter" element={<RequireAuth><BarterPage /></RequireAuth>} />
         <Route path="/finance" element={<RequireAuth><FinancePage /></RequireAuth>} />
         <Route path="/finance/invoices/:invoiceId" element={<RequireAuth><InvoiceDetailPage /></RequireAuth>} />
         <Route path="/process-architecture" element={<RequireAuth><ProcessArchitecturePage /></RequireAuth>} />
