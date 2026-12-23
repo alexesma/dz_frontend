@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
     Alert,
     Button,
@@ -31,7 +31,7 @@ import {
     UploadOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import DocumentNumberingCard from './DocumentNumberingCard';
 import OneCForeignDocuments from './OneCForeignDocuments';
 import OneCOperatorWorkspace from './OneCOperatorWorkspace';
@@ -39,7 +39,7 @@ import OneCODataReconciliation from './OneCODataReconciliation';
 import OneCODataBalances from './OneCODataBalances';
 import OneCODataInbound from './OneCODataInbound';
 import OneCCompactText from './OneCCompactText';
-import OneCExchangeTroubleshooter from './OneCExchangeTroubleshooter';
+import OneCControl from './OneCControl';
 import { exchangeProblem } from '../utils/oneCExchangeProblem';
 import UnfStockReconciliationCard from './UnfStockReconciliationCard';
 import './OneCExchangePage.css';
@@ -63,8 +63,6 @@ import {
     createOneCOpeningBalance,
     resetOneCExport,
     retryOneCEvent,
-    retryOneCEnterpriseErrors,
-    retryOneCEnterpriseEvent,
     restoreOneCEnterpriseEvent,
     sendOneCEnterpriseDataEvent,
     updateOneCEnterpriseAuto,
@@ -73,17 +71,6 @@ import { describeApiError } from '../utils/apiError';
 
 const { Text, Paragraph } = Typography;
 const { RangePicker } = DatePicker;
-const ERROR_PAGE_SIZE = 15;
-const ERROR_CATEGORIES = {
-    posting: 'Проведение в УНФ',
-    marking: 'Маркировка',
-    contract: 'Договор',
-    nomenclature: 'Номенклатура',
-    quantity: 'Количество',
-    price: 'Цена / сумма',
-    party: 'Контрагент',
-    other: 'Прочее',
-};
 
 const formatAge = (minutes) => {
     if (minutes == null) return '—';
@@ -119,6 +106,8 @@ const ENTITY_LABELS = {
 };
 
 const OneCExchangePage = () => {
+    const [searchParams, setSearchParams] = useSearchParams();
+    const activeTab = searchParams.get('tab') || 'control';
     const [status, setStatus] = useState(null);
     const [enterpriseStatus, setEnterpriseStatus] = useState(null);
     const [enterpriseAutoStatus, setEnterpriseAutoStatus] = useState(null);
@@ -135,15 +124,6 @@ const OneCExchangePage = () => {
     });
     const [dispatchingEnterprise, setDispatchingEnterprise] = useState(false);
     const [dispatchResult, setDispatchResult] = useState(null);
-    const [enterpriseErrors, setEnterpriseErrors] = useState([]);
-    const [problemRow, setProblemRow] = useState(null);
-    const [enterpriseErrorTotal, setEnterpriseErrorTotal] = useState(0);
-    const [errorPage, setErrorPage] = useState(1);
-    const [errorType, setErrorType] = useState(undefined);
-    const [errorCategory, setErrorCategory] = useState(undefined);
-    const [errorsLoading, setErrorsLoading] = useState(false);
-    const errorQuery = useRef({ page: 1, type: undefined, category: undefined });
-    const errorRequest = useRef(0);
     const [enterpriseExcluded, setEnterpriseExcluded] = useState([]);
     const [historyAudit, setHistoryAudit] = useState(null);
     const [historyLoading, setHistoryLoading] = useState(false);
@@ -167,44 +147,9 @@ const OneCExchangePage = () => {
     const [exchangeCards, setExchangeCards] = useState([]);
     const [batches, setBatches] = useState([]);
     const [retryingEventId, setRetryingEventId] = useState(null);
-    const [retryingEnterpriseId, setRetryingEnterpriseId] = useState(null);
     const [sendingEventId, setSendingEventId] = useState(null);
     const [receiptIdToPrepare, setReceiptIdToPrepare] = useState(null);
     const [preparingReceipt, setPreparingReceipt] = useState(false);
-
-    const loadErrors = useCallback(async ({ page, type, category }) => {
-        errorQuery.current = { page, type, category };
-        const request = ++errorRequest.current;
-        setErrorsLoading(true);
-        try {
-            const params = {
-                limit: ERROR_PAGE_SIZE, offset: (page - 1) * ERROR_PAGE_SIZE,
-                enterprise_error: true, entity_type: type, error_category: category,
-            };
-            let { data } = await getOneCEvents(params);
-            if (request !== errorRequest.current) return;
-            const lastPage = Math.max(1, Math.ceil((data?.total ?? 0) / ERROR_PAGE_SIZE));
-            if (page > lastPage) {
-                page = lastPage;
-                ({ data } = await getOneCEvents({
-                    ...params, offset: (page - 1) * ERROR_PAGE_SIZE,
-                }));
-                if (request !== errorRequest.current) return;
-                errorQuery.current = { page, type, category };
-            }
-            setEnterpriseErrors(data?.items || []);
-            setEnterpriseErrorTotal(data?.total ?? data?.items?.length ?? 0);
-            setErrorPage(page);
-            setErrorType(type);
-            setErrorCategory(category);
-        } catch (error) {
-            if (request === errorRequest.current) {
-                message.error(describeApiError(error, 'Не удалось загрузить ошибки подготовки'));
-            }
-        } finally {
-            if (request === errorRequest.current) setErrorsLoading(false);
-        }
-    }, []);
 
     const loadStatus = useCallback(async () => {
         setStatusLoading(true);
@@ -219,7 +164,6 @@ const OneCExchangePage = () => {
                     getOneCBatches({ limit: 50 }),
                     getSalesHistorySummary().catch(() => ({ data: null })),
                     getOneCExchangeCards({ limit: 100 }).catch(() => ({ data: { items: [] } })),
-                    loadErrors(errorQuery.current),
                 ]);
             setStatus(statusResponse.data || null);
             setEnterpriseStatus(enterpriseResponse.data || null);
@@ -249,7 +193,7 @@ const OneCExchangePage = () => {
         } finally {
             setStatusLoading(false);
         }
-    }, [loadErrors]);
+    }, []);
 
     useEffect(() => {
         void loadStatus();
@@ -361,7 +305,6 @@ const OneCExchangePage = () => {
         try {
             const { data } = await sendOneCEnterpriseDataEvent(eventId);
             message.success(`Сообщение №${data.message_no} размещено для УНФ`);
-            setProblemRow(null);
             await loadStatus();
         } catch (err) {
             message.error(describeApiError(err, 'Не удалось отправить сообщение в УНФ'));
@@ -370,32 +313,7 @@ const OneCExchangePage = () => {
         }
     };
 
-    const handleEnterpriseRetryAll = async () => {
-        setRetryingEnterpriseId('all');
-        try {
-            const { data } = await retryOneCEnterpriseErrors();
-            message.info(`Проверено: ${data?.checked || 0}, готово к отправке: ${data?.requeued || 0}, требуют исправления: ${data?.still_blocked || 0}`);
-            await loadStatus();
-        } catch (err) {
-            message.error(describeApiError(err, 'Не удалось повторить подготовку'));
-        } finally {
-            setRetryingEnterpriseId(null);
-        }
-    };
 
-    const handleEnterpriseRetry = async (eventId) => {
-        setRetryingEnterpriseId(eventId);
-        try {
-            const { data } = await retryOneCEnterpriseEvent(eventId);
-            message.success(data?.ed_excluded_at ? 'Документ исключён по результату проверки' : 'Документ проверен и возвращён в очередь');
-            setProblemRow(null);
-            await loadStatus();
-        } catch (err) {
-            message.error(describeApiError(err, 'Не удалось повторить подготовку'));
-        } finally {
-            setRetryingEnterpriseId(null);
-        }
-    };
 
     const handleHistoryAudit = async () => {
         setHistoryLoading(true);
@@ -620,8 +538,7 @@ const OneCExchangePage = () => {
                     {row.ed_last_error && (
                         <Tooltip title="Причина ошибки и способ исправления">
                             <Button type="text" size="small" icon={<ReloadOutlined />} aria-label="Решить проблему"
-                                loading={retryingEnterpriseId === row.id}
-                                onClick={() => setProblemRow(row)} />
+                                onClick={() => setSearchParams({ tab: 'control' }, { replace: true })} />
                         </Tooltip>
                     )}
                 </Space>
@@ -650,12 +567,7 @@ const OneCExchangePage = () => {
                     return <Space direction="vertical" size={0}>
                         <Tag color={exchangeProblem(row).color}>{exchangeProblem(row).title}</Tag>
                         <OneCCompactText value={row.unf.error} title={`Документ №${row.entity_id}`} />
-                        {row.event_id && <Button size="small" type="link" onClick={() => setProblemRow({
-                            ...row, id: row.event_id, ed_last_error: row.unf.error,
-                            ed_message_no: row.unf.message_no, ed_unf_number: row.unf.number,
-                            ed_unf_posted: row.unf.posted, ed_transport_confirmed_at: row.unf.transport_confirmed_at,
-                            ed_odata_audit: row.unf.odata_audit,
-                        })}>Решить</Button>}
+                        {row.event_id && <Button size="small" type="link" onClick={() => setSearchParams({ tab: 'control' }, { replace: true })}>Решить</Button>}
                     </Space>;
                 }
                 if (row.unf?.excluded_at) {
@@ -811,7 +723,24 @@ const OneCExchangePage = () => {
 
     return (
         <div className="one-c-exchange" style={{ margin: 16 }}>
-            <OneCExchangeTroubleshooter row={problemRow} onClose={() => setProblemRow(null)} onRetry={handleEnterpriseRetry} onResend={handleEnterpriseSend} busy={retryingEnterpriseId === problemRow?.id || sendingEventId === problemRow?.id} />
+            <Tabs activeKey={activeTab} onChange={(tab) => setSearchParams({ tab }, { replace: true })}
+                items={[
+                    { key: 'control', label: 'Контроль', children: <OneCControl /> },
+                    { key: 'inbound', label: 'Документы из 1С', children: (
+                        <Space direction="vertical" size="large" style={{ width: '100%' }}>
+                            <OneCForeignDocuments />
+                            <OneCODataInbound />
+                        </Space>
+                    ) },
+                    { key: 'check', label: 'Сверка и остатки', children: (
+                        <Space direction="vertical" size="large" style={{ width: '100%' }}>
+                            <OneCODataBalances />
+                            <UnfStockReconciliationCard />
+                            <OneCOperatorWorkspace onApplied={loadStatus} />
+                            <OneCODataReconciliation />
+                        </Space>
+                    ) },
+                    { key: 'service', label: 'Настройки и служебное', children: (
             <Space direction="vertical" size="large" style={{ width: '100%' }}>
                 <Card title="1С:Управление нашей фирмой — EnterpriseData">
                     {enterpriseAutoStatus?.health?.stalled && (
@@ -964,47 +893,6 @@ const OneCExchangePage = () => {
                                     : 'Новых документов нет'
                             )} />
                     )}
-                    {(enterpriseErrorTotal > 0 || errorType || errorCategory || errorsLoading) && (
-                        <Table size="small" tableLayout="fixed" style={{ marginTop: 12 }}
-                            rowKey="id" loading={errorsLoading}
-                            pagination={{ current: errorPage, pageSize: ERROR_PAGE_SIZE,
-                                total: enterpriseErrorTotal, showSizeChanger: false,
-                                showTotal: (total) => `Всего: ${total}`,
-                                onChange: (page) => loadErrors({ page, type: errorType, category: errorCategory }),
-                            }}
-                            title={() => (
-                                <Space wrap>
-                                    <Text strong>Документы с ошибками · {enterpriseErrorTotal}</Text>
-                                    <Select size="small" allowClear placeholder="Тип документа"
-                                        style={{ width: 185 }} value={errorType}
-                                        options={Object.entries(ENTITY_LABELS).map(([value, label]) => ({ value, label }))}
-                                        onChange={(type) => loadErrors({ page: 1, type, category: errorCategory })} />
-                                    <Select size="small" allowClear placeholder="Причина ошибки"
-                                        style={{ width: 185 }} value={errorCategory}
-                                        options={Object.entries(ERROR_CATEGORIES).map(([value, label]) => {
-                                            const count = enterpriseAutoStatus?.health?.error_groups?.find(
-                                                (group) => group.category === value,
-                                            )?.count;
-                                            return { value, label: count == null ? label : `${label} · ${count}` };
-                                        })}
-                                        onChange={(category) => loadErrors({ page: 1, type: errorType, category })} />
-                                    <Button size="small" loading={retryingEnterpriseId === 'all'}
-                                        onClick={handleEnterpriseRetryAll}>Проверить 50 неотправленных</Button>
-                                </Space>
-                            )}
-                            dataSource={enterpriseErrors}
-                            columns={[
-                                { title: 'Событие', dataIndex: 'id', width: '10%' },
-                                { title: 'Документ', width: '24%', render: (_, row) => (
-                                    <OneCCompactText value={`${ENTITY_LABELS[row.entity_type] || row.entity_type} №${row.entity_id}`} />
-                                ) },
-                                { title: 'Причина · полный текст по нажатию', dataIndex: 'ed_last_error', width: '54%',
-                                    render: (value, row) => <Space direction="vertical" size={0}><Tag color={exchangeProblem(row).color}>{exchangeProblem(row).title}</Tag><OneCCompactText value={value} title={`Ошибка события №${row.id}`} /></Space> },
-                                { title: 'Действие', width: '12%', render: (_, row) => (
-                                    <Button size="small" type="link" onClick={() => setProblemRow(row)}>Решить</Button>
-                                ) },
-                            ]} />
-                    )}
                     {(enterpriseStatus?.incoming_messages || []).map((item) => (
                         <Alert key={item.file} showIcon type={item.error ? 'error' : 'info'}
                             style={{ marginTop: 8 }}
@@ -1028,13 +916,8 @@ const OneCExchangePage = () => {
                 </Card>
                 <DocumentNumberingCard />
 
-                <OneCForeignDocuments />
 
-                <OneCODataInbound />
-                <OneCODataBalances />
-                <UnfStockReconciliationCard />
 
-                <OneCOperatorWorkspace onApplied={loadStatus} />
                 <Card title="Перенос истории в УНФ">
                     <Space wrap>
                         <Button loading={historyLoading} onClick={handleHistoryAudit}>Проверить историю</Button>
@@ -1264,7 +1147,6 @@ const OneCExchangePage = () => {
                     </Paragraph>
                 </Card>
 
-                <OneCODataReconciliation />
 
                 <Card title="Единая карточка обмена">
                     <Alert showIcon type="info" style={{ marginBottom: 16 }}
@@ -1450,6 +1332,8 @@ const OneCExchangePage = () => {
                     </Space>
                 </Card>
             </Space>
+                    ) },
+                ]} />
         </div>
     );
 };

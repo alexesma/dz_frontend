@@ -155,3 +155,8 @@ export const getOneCMappingReport = (eventId) =>
 
 export const getOneCPostingStock = (eventId) =>
     api.get(`/1c/enterprise-data/posting-stock/${eventId}`);
+
+export const getOneCControl = () => api.get('/1c/control');
+
+export const excludeOneCEnterpriseEvent = (eventId, reason) =>
+    api.post(`/1c/enterprise-data/events/${eventId}/exclude`, { reason });
