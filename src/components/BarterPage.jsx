@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Checkbox, DatePicker, Form, Input, InputNumber, Modal,
     Select, Space, Statistic, Table, Tag, Typography, message } from 'antd';
 import dayjs from 'dayjs';
@@ -28,6 +28,11 @@ export default function BarterPage() {
     const [note, setNote] = useState('');
     const [history, setHistory] = useState(null);
     const [form] = Form.useForm();
+    const [cashForm] = Form.useForm();
+    const [cashEntry, setCashEntry] = useState(null);
+    const [cashSaving, setCashSaving] = useState(false);
+    const cashLock = useRef(false);
+    const paymentMethods = { cash: 'Наличные', bank_transfer: 'Безналичные', card: 'Карта' };
     const loadAccounts = useCallback(async () => {
         try {
             const { data } = await api.get('/barter/accounts');
@@ -95,12 +100,40 @@ export default function BarterPage() {
         URL.revokeObjectURL(url);
     };
     const account = accounts.find((row) => row.id === accountId);
+    const openCashPayment = () => {
+        cashForm.resetFields();
+        cashForm.setFieldsValue({ payment_date: dayjs().isBefore(dayjs(account.start_date), 'day') ? null : dayjs() });
+        setCashEntry({ account, requestId: crypto.randomUUID() });
+    };
+    const saveCashPayment = async () => {
+        if (cashLock.current || !cashEntry) return;
+        cashLock.current = true;
+        setCashSaving(true);
+        try {
+            const values = await cashForm.validateFields();
+            await api.post(`/barter/accounts/${cashEntry.account.id}/cash-payments`, {
+                ...values, request_id: cashEntry.requestId,
+                payment_date: values.payment_date.format('YYYY-MM-DD'),
+            });
+            setCashEntry(null);
+            cashForm.resetFields();
+            message.success('Оплата зарегистрирована в финансах');
+            const paymentMonth = values.payment_date.startOf('month');
+            if (!paymentMonth.isSame(month, 'month')) setMonth(paymentMonth);
+            else await loadReport();
+        } catch (err) {
+            if (!err.errorFields) message.error(describeApiError(err, 'Не удалось сохранить оплату'));
+        } finally {
+            cashLock.current = false;
+            setCashSaving(false);
+        }
+    };
     const columns = [
-        { title: 'Документ', key: 'name', width: '26%', render: (_, row) => <><Typography.Text strong>{labels[row.kind]}</Typography.Text><br /><Typography.Text type="secondary">{row.number}</Typography.Text></> },
+        { title: 'Документ', key: 'name', width: '26%', render: (_, row) => <><Typography.Text strong>{labels[row.kind]}</Typography.Text><br /><Typography.Text type="secondary">{row.number}{row.payment_method ? ` · ${paymentMethods[row.payment_method] || row.payment_method}` : ''}</Typography.Text></> },
         { title: 'Дата', dataIndex: 'date', width: 100 },
         { title: 'Сумма, ₽', key: 'amount', align: 'right', width: 130, render: (_, row) => <Typography.Text type={row.sign > 0 ? 'danger' : 'success'}>{row.sign > 0 ? '+' : '−'}{money(row.amount)}</Typography.Text> },
         { title: 'УНФ', key: 'unf', width: 150, render: (_, row) => documentTypes.includes(row.kind) ? <Space direction="vertical" size={0}><Tag color={row.unf_posted === true ? 'green' : 'orange'}>{row.unf_posted === true ? 'Проведён' : 'Проверить'}</Tag>{row.unf_number && <Typography.Text type="secondary">{row.unf_number}</Typography.Text>}{row.operational && <Tag color="blue">Бартер</Tag>}</Space> : '—' },
-        { title: 'Документы', key: 'evidence', render: (_, row) => row.evidence?.length ? <Tag color="blue">Связано: {row.evidence.length}</Tag> : documentTypes.includes(row.kind) ? <Tag color="orange">Проверить первичку</Tag> : '—' },
+        { title: 'Документы', key: 'evidence', render: (_, row) => row.evidence?.length ? <Tag color="blue">Связано: {row.evidence.length}</Tag> : documentTypes.includes(row.kind) ? <Tag color="orange">Проверить первичку</Tag> : row.notes ? <Typography.Text ellipsis={{ tooltip: row.notes }}>{row.notes}</Typography.Text> : '—' },
         { title: '', key: 'action', width: 144, render: (_, row) => row.unf_number && documentTypes.includes(row.kind) ? <OpenInOneC type={row.kind} id={row.id} size="small" /> : null },
     ];
     return <Space direction="vertical" size={12} style={{ width: '100%', padding: 16 }}>
@@ -111,13 +144,13 @@ export default function BarterPage() {
             <Select style={{ minWidth: 250 }} placeholder="Выберите счёт" value={accountId} onChange={setAccountId} options={accounts.map((row) => ({ value: row.id, label: row.name }))} />
             <DatePicker picker="month" value={month} allowClear={false} onChange={setMonth} disabledDate={(value) => value.isAfter(dayjs(), 'month') || (account && value.isBefore(dayjs(account.start_date), 'month'))} />
             <Button onClick={loadReport} loading={loading}>Обновить сверку</Button>
-            {account && <Button onClick={() => edit(account)}>Настройки</Button>}
+            {account && <><Button type="primary" onClick={openCashPayment}>Внести оплату наличными</Button><Button onClick={() => edit(account)}>Настройки</Button></>}
         </Space>
         {account && month.isBefore(dayjs(account.start_date), 'month') && <Alert showIcon type="info" message={`Учёт начнётся ${dayjs(account.start_date).format('DD.MM.YYYY')}`} description={account.opening_balance == null ? 'Начальный баланс ещё не согласован. Его можно внести в настройках.' : `Начальный баланс: ${money(account.opening_balance)} ₽`} />}
         {candidates.length > 0 && <Card size="small" title="Новые пары Автек"><Space wrap>{candidates.map((row) => <Button key={row.provider_id} onClick={() => edit(row)}>{row.name}</Button>)}</Space></Card>}
         {report && <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
-                {[['Начальный баланс', report.opening_balance], ['Получено', report.totals.supplier_receipt], ['Отгружено', report.totals.shipment], ['Взаимозачёт (расчёт)', report.automatic_offset], ['Конечный баланс', report.closing_balance]].map(([title, value]) => <Card key={title} size="small"><Statistic title={title} value={value} precision={2} suffix="₽" /></Card>)}
+                {[['Начальный баланс', report.opening_balance], ['Получено', report.totals.supplier_receipt], ['Отгружено', report.totals.shipment], ['Получили денег', report.totals.customer_payment], ['Выплатили денег', report.totals.supplier_payment], ['Взаимозачёт (расчёт)', report.automatic_offset], ['Конечный баланс', report.closing_balance]].map(([title, value]) => <Card key={title} size="small"><Statistic title={title} value={value} precision={2} suffix="₽" /></Card>)}
             </div>
             <Typography.Text type="secondary">Положительный баланс — мы должны Автек. Отрицательный — Автек должен нам.</Typography.Text>
             <Card size="small" title="Корректировки и оплаты"><Space wrap>{Object.entries(report.totals).filter(([kind]) => !['supplier_receipt', 'shipment'].includes(kind)).map(([kind, value]) => <Tag key={kind}>{labels[kind]}: {money(value)} ₽</Tag>)}</Space></Card>
@@ -139,6 +172,26 @@ export default function BarterPage() {
                     </Space> }} />
             <Space wrap><Button onClick={showHistory}>История сверок</Button><Button type="primary" disabled={report.reviewed || !report.opening_balance_known || report.missing_prices > 0 || !month.isBefore(dayjs(), 'month')} onClick={() => { setNote(''); setClosing(true); }}>Зафиксировать сверку месяца</Button></Space>
         </>}
+        <Modal open={!!cashEntry} title={`Наличная оплата${cashEntry ? ` — ${cashEntry.account.name}` : ''}`}
+            okText="Зарегистрировать" confirmLoading={cashSaving} closable={!cashSaving}
+            maskClosable={!cashSaving} onOk={saveCashPayment}
+            onCancel={() => { if (!cashSaving) setCashEntry(null); }} forceRender>
+            <Alert type="info" showIcon message="Укажите уже состоявшуюся оплату. Банковские платежи, внесённые через Финансы, учитываются автоматически." style={{ marginBottom: 12 }} />
+            <Form form={cashForm} layout="vertical">
+                <Form.Item name="direction" label="Направление" rules={[{ required: true, message: 'Выберите направление оплаты' }]}>
+                    <Select placeholder="Кто кому заплатил" options={[{ value: 'incoming', label: 'Автек заплатил нам' }, { value: 'outgoing', label: 'Мы заплатили Автек' }]} />
+                </Form.Item>
+                <Form.Item name="amount" label="Сумма, ₽" rules={[{ required: true, message: 'Укажите сумму' }, { type: 'number', min: 0.01, max: 9999999999.99, message: 'Введите положительную сумму' }]}>
+                    <InputNumber min={0.01} max={9999999999.99} precision={2} style={{ width: '100%' }} />
+                </Form.Item>
+                <Form.Item name="payment_date" label="Дата оплаты" rules={[{ required: true, message: 'Укажите дату фактической оплаты' }]}
+                    extra={cashEntry && dayjs().isBefore(dayjs(cashEntry.account.start_date), 'day') ? `Учёт начнётся ${dayjs(cashEntry.account.start_date).format('DD.MM.YYYY')}. Более ранние платежи учитываются в начальном сальдо.` : undefined}>
+                    <DatePicker format="DD.MM.YYYY" style={{ width: '100%' }} disabledDate={(value) => value.isAfter(dayjs(), 'day') || (cashEntry && value.isBefore(dayjs(cashEntry.account.start_date), 'day'))} />
+                </Form.Item>
+                <Form.Item name="reference" label="Номер документа / расписки"><Input maxLength={255} /></Form.Item>
+                <Form.Item name="notes" label="Комментарий"><Input.TextArea rows={3} maxLength={2000} /></Form.Item>
+            </Form>
+        </Modal>
         <Modal open={!!editing} title="Настройки взаиморасчётов" okText="Сохранить" onOk={save} onCancel={() => setEditing(null)} forceRender>
             <Form form={form} layout="vertical">
                 <Form.Item name="name" label="Название" rules={[{ required: true }]}><Input /></Form.Item>
