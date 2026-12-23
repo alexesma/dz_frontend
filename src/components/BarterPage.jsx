@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Checkbox, DatePicker, Form, Input, InputNumber, Modal,
     Select, Space, Statistic, Table, Tag, Typography, message } from 'antd';
 import dayjs from 'dayjs';
+import { Link } from 'react-router-dom';
 import api from '../api';
 import OpenInOneC from './OpenInOneC';
 import { describeApiError } from '../utils/apiError';
@@ -144,7 +145,7 @@ export default function BarterPage() {
             <Select style={{ minWidth: 250 }} placeholder="Выберите счёт" value={accountId} onChange={setAccountId} options={accounts.map((row) => ({ value: row.id, label: row.name }))} />
             <DatePicker picker="month" value={month} allowClear={false} onChange={setMonth} disabledDate={(value) => value.isAfter(dayjs(), 'month') || (account && value.isBefore(dayjs(account.start_date), 'month'))} />
             <Button onClick={loadReport} loading={loading}>Обновить сверку</Button>
-            {account && <><Button type="primary" onClick={openCashPayment}>Внести оплату наличными</Button><Button onClick={() => edit(account)}>Настройки</Button></>}
+            {account && <><Link to={`/finance/barter/review?account=${accountId}&month=${month.format('YYYY-MM-01')}`}><Button>Сверка товарных партий</Button></Link><Button type="primary" onClick={openCashPayment}>Внести оплату наличными</Button><Button onClick={() => edit(account)}>Настройки</Button></>}
         </Space>
         {account && month.isBefore(dayjs(account.start_date), 'month') && <Alert showIcon type="info" message={`Учёт начнётся ${dayjs(account.start_date).format('DD.MM.YYYY')}`} description={account.opening_balance == null ? 'Начальный баланс ещё не согласован. Его можно внести в настройках.' : `Начальный баланс: ${money(account.opening_balance)} ₽`} />}
         {candidates.length > 0 && <Card size="small" title="Новые пары Автек"><Space wrap>{candidates.map((row) => <Button key={row.provider_id} onClick={() => edit(row)}>{row.name}</Button>)}</Space></Card>}
