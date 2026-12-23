@@ -3,6 +3,7 @@ import {
     Alert,
     Button,
     Card,
+    Collapse,
     DatePicker,
     Input,
     InputNumber,
@@ -15,7 +16,7 @@ import {
     Typography,
 } from 'antd';
 import dayjs from 'dayjs';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     createManualSupplierOrder,
     getOrderAttention,
@@ -34,16 +35,17 @@ const ATTENTION_SECTIONS = [
     ['supplier_orders_failed', 'Заказы поставщикам с ошибкой отправки', 'error'],
     ['supplier_orders_unsent', 'Заказы поставщикам не ушли больше суток', 'warning'],
     ['supplier_orders_no_response', 'Поставщик не ответил больше суток', 'warning'],
-    ['supplier_price_changed', 'Поставщик ответил другой ценой (более 2%)', 'warning'],
+    ['supplier_price_changed', 'Закупочная цена выросла более чем на 2%', 'warning'],
+    ['supplier_price_decreased', 'Закупочная цена снизилась более чем на 2%', 'success'],
     ['customer_replies_failed', 'Ответ клиенту не отправлен', 'error'],
-    ['providers_on_stub', 'Поставщики, которым заказы идут на заглушку', 'info'],
+    ['providers_on_stub', 'Заказы отправлены на заглушку за 14 дней', 'info'],
 ];
 
 const attentionLine = (key, item) => {
     if (key === 'providers_on_stub') {
         return `${item.provider_name}: заказов за 14 дней — ${item.orders}`;
     }
-    if (key === 'supplier_price_changed') {
+    if (key === 'supplier_price_changed' || key === 'supplier_price_decreased') {
         const loss = item.above_customer_price ? ' — выше цены клиента!' : '';
         return `№${item.supplier_order_id} ${item.provider_name} ${item.oem}: `
             + `${item.ordered_price} → ${item.response_price} (${item.change_pct}%)${loss}`;
@@ -55,40 +57,52 @@ const attentionLine = (key, item) => {
     return `№${item.id} ${item.provider_name}${age}${item.error ? ` — ${item.error}` : ''}`;
 };
 
-const OrderAttentionBlock = () => {
-    const [data, setData] = useState(null);
+const ATTENTION_GUIDANCE = {
+    supplier_orders_failed: 'Откройте заказ, проверьте адрес и причину сбоя. Проверьте актуальность заказа перед повторной отправкой.',
+    supplier_orders_unsent: 'Откройте заказ и проверьте время плановой отправки и актуальность позиций.',
+    supplier_orders_no_response: 'Проверьте входящие документы поставщика и оставшиеся неподтверждённые позиции. Уже полученное полностью не учитывается.',
+    supplier_price_changed: 'Сверьте новую закупочную цену. В первую очередь проверьте позиции, где закупка дороже продажи.',
+    supplier_price_decreased: 'Справочная информация об изменении закупочной цены.',
+    customer_replies_failed: 'Откройте заказ клиента, проверьте причину отправки и актуальность ответа.',
+    providers_on_stub: 'Проверьте настройку заглушки в карточке поставщика. Заказ, уже отправленный на заглушку, требует отдельного решения перед повторной отправкой.',
+};
 
+const attentionPath = (key, item) => {
+    if (key === 'providers_on_stub') return `/providers/${item.provider_id}/edit`;
+    if (key === 'customer_replies_failed') return `/customer-orders/${item.id}`;
+    return `/customer-orders/suppliers/${item.supplier_order_id || item.id}`;
+};
+
+const OrderAttentionBlock = ({ revision }) => {
+    const [data, setData] = useState(null);
+    const [failed, setFailed] = useState(false);
+    const [refresh, setRefresh] = useState(0);
     useEffect(() => {
         let cancelled = false;
+        setFailed(false);
         getOrderAttention()
             .then((response) => { if (!cancelled) setData(response.data); })
-            .catch(() => { if (!cancelled) setData(null); });
+            .catch(() => { if (!cancelled) setFailed(true); });
         return () => { cancelled = true; };
-    }, []);
-
+    }, [revision, refresh]);
+    if (failed) return <Alert type="warning" message="Не удалось обновить список проблем" action={<Button size="small" onClick={() => setRefresh(n => n + 1)}>Повторить</Button>} />;
     if (!data) return null;
     const sections = ATTENTION_SECTIONS.filter(([key]) => (data[key]?.count || 0) > 0);
-    if (!sections.length) return null;
-    return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
-            {sections.map(([key, title, type]) => (
-                <Alert
-                    key={key}
-                    type={type}
-                    showIcon
-                    message={`${title}: ${data[key].count}`}
-                    description={(
-                        <div>
-                            {data[key].items.slice(0, 5).map((item, index) => (
-                                <div key={`${key}-${index}`}>{attentionLine(key, item)}</div>
-                            ))}
-                            {data[key].count > 5 && <Text type="secondary">и ещё {data[key].count - 5}</Text>}
-                        </div>
-                    )}
-                />
-            ))}
-        </div>
-    );
+    if (!sections.length) return <Alert type="success" showIcon message="Заказы не требуют внимания" style={{ marginBottom: 12 }} />;
+    return <Card size="small" title="Контроль заказов" style={{ marginBottom: 12 }} extra={<Button size="small" onClick={() => setRefresh(n => n + 1)}>Обновить</Button>}>
+        <Collapse size="small" items={sections.map(([key, title, type]) => ({
+            key,
+            label: <><Tag color={{ error: 'red', warning: 'orange', info: 'blue', success: 'green' }[type]}>{data[key].count}</Tag>{title}</>,
+            children: <><Text type="secondary">{ATTENTION_GUIDANCE[key]}</Text>
+                <div style={{ marginTop: 8 }}>
+                    {data[key].items.map((item, index) => <div key={`${key}-${index}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
+                        <Text ellipsis={{ tooltip: attentionLine(key, item) }}>{attentionLine(key, item)}</Text>
+                        <Link to={attentionPath(key, item)} style={{ flexShrink: 0 }}>Открыть</Link>
+                    </div>)}
+                    {data[key].count > data[key].items.length && <Text type="secondary">Показано {data[key].items.length} из {data[key].count}. Остальные доступны в общем списке заказов.</Text>}
+                </div></>,
+        }))} />
+    </Card>;
 };
 
 const DEFAULT_FILTERS = {
@@ -134,6 +148,7 @@ const CustomerSupplierOrdersPage = () => {
     const [providers, setProviders] = useState([]);
     const [loading, setLoading] = useState(false);
     const [sendingSelected, setSendingSelected] = useState(false);
+    const [attentionRevision, setAttentionRevision] = useState(0);
     const [sendingScheduled, setSendingScheduled] = useState(false);
     const [selectedRowKeys, setSelectedRowKeys] = useState([]);
     const [filters, setFilters] = useState(initialFilters);
@@ -409,6 +424,7 @@ const CustomerSupplierOrdersPage = () => {
             }
             setSelectedRowKeys([]);
             await fetchOrders(appliedFilters);
+            setAttentionRevision(n => n + 1);
         } catch (err) {
             const detail = err?.response?.data?.detail;
             message.error(
@@ -434,6 +450,7 @@ const CustomerSupplierOrdersPage = () => {
                 message.success(`Плановая отправка: отправлено ${sent}`);
             }
             await fetchOrders(appliedFilters);
+            setAttentionRevision(n => n + 1);
         } catch (err) {
             const detail = err?.response?.data?.detail;
             message.error(
@@ -596,7 +613,7 @@ const CustomerSupplierOrdersPage = () => {
                 индивидуальное — в карточке поставщика; индивидуальное имеет приоритет.
                 Отказ учитывается только после явного ответа или отметки менеджера.
             </Text>
-            <OrderAttentionBlock />
+            <OrderAttentionBlock revision={attentionRevision} />
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
                 <Select
                     allowClear

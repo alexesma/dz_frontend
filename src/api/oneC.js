@@ -149,3 +149,6 @@ export const getOneCForeignDocumentSource = id =>
 
 export const importOneCODataDocument = (kind, ref) =>
     api.post(`/1c/odata-bridge/inbound/${kind}/${ref}/import`);
+
+export const getOneCMappingReport = (eventId) =>
+    api.get('/1c/enterprise-data/mapping-check', { params: { event_id: eventId } });

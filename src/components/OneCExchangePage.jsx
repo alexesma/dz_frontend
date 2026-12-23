@@ -39,6 +39,8 @@ import OneCODataReconciliation from './OneCODataReconciliation';
 import OneCODataBalances from './OneCODataBalances';
 import OneCODataInbound from './OneCODataInbound';
 import OneCCompactText from './OneCCompactText';
+import OneCExchangeTroubleshooter from './OneCExchangeTroubleshooter';
+import { exchangeProblem } from '../utils/oneCExchangeProblem';
 import UnfStockReconciliationCard from './UnfStockReconciliationCard';
 import './OneCExchangePage.css';
 import {
@@ -73,6 +75,8 @@ const { Text, Paragraph } = Typography;
 const { RangePicker } = DatePicker;
 const ERROR_PAGE_SIZE = 15;
 const ERROR_CATEGORIES = {
+    posting: 'Проведение в УНФ',
+    marking: 'Маркировка',
     contract: 'Договор',
     nomenclature: 'Номенклатура',
     quantity: 'Количество',
@@ -132,6 +136,7 @@ const OneCExchangePage = () => {
     const [dispatchingEnterprise, setDispatchingEnterprise] = useState(false);
     const [dispatchResult, setDispatchResult] = useState(null);
     const [enterpriseErrors, setEnterpriseErrors] = useState([]);
+    const [problemRow, setProblemRow] = useState(null);
     const [enterpriseErrorTotal, setEnterpriseErrorTotal] = useState(0);
     const [errorPage, setErrorPage] = useState(1);
     const [errorType, setErrorType] = useState(undefined);
@@ -356,6 +361,7 @@ const OneCExchangePage = () => {
         try {
             const { data } = await sendOneCEnterpriseDataEvent(eventId);
             message.success(`Сообщение №${data.message_no} размещено для УНФ`);
+            setProblemRow(null);
             await loadStatus();
         } catch (err) {
             message.error(describeApiError(err, 'Не удалось отправить сообщение в УНФ'));
@@ -368,7 +374,7 @@ const OneCExchangePage = () => {
         setRetryingEnterpriseId('all');
         try {
             const { data } = await retryOneCEnterpriseErrors();
-            message.success(`Возвращено в очередь документов: ${data?.requeued || 0}`);
+            message.info(`Проверено: ${data?.checked || 0}, готово к отправке: ${data?.requeued || 0}, требуют исправления: ${data?.still_blocked || 0}`);
             await loadStatus();
         } catch (err) {
             message.error(describeApiError(err, 'Не удалось повторить подготовку'));
@@ -380,8 +386,9 @@ const OneCExchangePage = () => {
     const handleEnterpriseRetry = async (eventId) => {
         setRetryingEnterpriseId(eventId);
         try {
-            await retryOneCEnterpriseEvent(eventId);
-            message.success('Ошибка подготовки снята; документ снова доступен автоотправке');
+            const { data } = await retryOneCEnterpriseEvent(eventId);
+            message.success(data?.ed_excluded_at ? 'Документ исключён по результату проверки' : 'Документ проверен и возвращён в очередь');
+            setProblemRow(null);
             await loadStatus();
         } catch (err) {
             message.error(describeApiError(err, 'Не удалось повторить подготовку'));
@@ -541,7 +548,7 @@ const OneCExchangePage = () => {
                 );
                 if (row.ed_last_error) {
                     return <Space direction="vertical" size={0}>
-                        <Tag color="red">Ошибка подготовки</Tag>
+                        <Tag color={exchangeProblem(row).color}>{exchangeProblem(row).title}</Tag>
                         <OneCCompactText value={row.ed_last_error} title={`Событие №${row.id}`} />
                     </Space>;
                 }
@@ -611,10 +618,10 @@ const OneCExchangePage = () => {
                         </Tooltip>
                     )}
                     {row.ed_last_error && (
-                        <Tooltip title="Повторить подготовку EnterpriseData после исправления данных">
-                            <Button type="text" size="small" icon={<ReloadOutlined />} aria-label="Повторить подготовку"
+                        <Tooltip title="Причина ошибки и способ исправления">
+                            <Button type="text" size="small" icon={<ReloadOutlined />} aria-label="Решить проблему"
                                 loading={retryingEnterpriseId === row.id}
-                                onClick={() => handleEnterpriseRetry(row.id)} />
+                                onClick={() => setProblemRow(row)} />
                         </Tooltip>
                     )}
                 </Space>
@@ -641,8 +648,14 @@ const OneCExchangePage = () => {
             render: (_, row) => {
                 if (row.unf?.error) {
                     return <Space direction="vertical" size={0}>
-                        <Tag color="red">Ошибка подготовки</Tag>
+                        <Tag color={exchangeProblem(row).color}>{exchangeProblem(row).title}</Tag>
                         <OneCCompactText value={row.unf.error} title={`Документ №${row.entity_id}`} />
+                        {row.event_id && <Button size="small" type="link" onClick={() => setProblemRow({
+                            ...row, id: row.event_id, ed_last_error: row.unf.error,
+                            ed_message_no: row.unf.message_no, ed_unf_number: row.unf.number,
+                            ed_unf_posted: row.unf.posted, ed_transport_confirmed_at: row.unf.transport_confirmed_at,
+                            ed_odata_audit: row.unf.odata_audit,
+                        })}>Решить</Button>}
                     </Space>;
                 }
                 if (row.unf?.excluded_at) {
@@ -798,6 +811,7 @@ const OneCExchangePage = () => {
 
     return (
         <div className="one-c-exchange" style={{ margin: 16 }}>
+            <OneCExchangeTroubleshooter row={problemRow} onClose={() => setProblemRow(null)} onRetry={handleEnterpriseRetry} onResend={handleEnterpriseSend} busy={retryingEnterpriseId === problemRow?.id || sendingEventId === problemRow?.id} />
             <Space direction="vertical" size="large" style={{ width: '100%' }}>
                 <Card title="1С:Управление нашей фирмой — EnterpriseData">
                     {enterpriseAutoStatus?.health?.stalled && (
@@ -960,7 +974,7 @@ const OneCExchangePage = () => {
                             }}
                             title={() => (
                                 <Space wrap>
-                                    <Text strong>Ошибки подготовки · {enterpriseErrorTotal}</Text>
+                                    <Text strong>Документы с ошибками · {enterpriseErrorTotal}</Text>
                                     <Select size="small" allowClear placeholder="Тип документа"
                                         style={{ width: 185 }} value={errorType}
                                         options={Object.entries(ENTITY_LABELS).map(([value, label]) => ({ value, label }))}
@@ -975,7 +989,7 @@ const OneCExchangePage = () => {
                                         })}
                                         onChange={(category) => loadErrors({ page: 1, type: errorType, category })} />
                                     <Button size="small" loading={retryingEnterpriseId === 'all'}
-                                        onClick={handleEnterpriseRetryAll}>Повторить все</Button>
+                                        onClick={handleEnterpriseRetryAll}>Проверить 50 неотправленных</Button>
                                 </Space>
                             )}
                             dataSource={enterpriseErrors}
@@ -985,13 +999,9 @@ const OneCExchangePage = () => {
                                     <OneCCompactText value={`${ENTITY_LABELS[row.entity_type] || row.entity_type} №${row.entity_id}`} />
                                 ) },
                                 { title: 'Причина · полный текст по нажатию', dataIndex: 'ed_last_error', width: '54%',
-                                    render: (value, row) => <OneCCompactText value={value} title={`Ошибка события №${row.id}`} /> },
+                                    render: (value, row) => <Space direction="vertical" size={0}><Tag color={exchangeProblem(row).color}>{exchangeProblem(row).title}</Tag><OneCCompactText value={value} title={`Ошибка события №${row.id}`} /></Space> },
                                 { title: 'Действие', width: '12%', render: (_, row) => (
-                                    <Tooltip title="Повторить после исправления">
-                                        <Button size="small" icon={<ReloadOutlined />} aria-label="Повторить после исправления"
-                                            loading={retryingEnterpriseId === row.id}
-                                            onClick={() => handleEnterpriseRetry(row.id)}>Повторить</Button>
-                                    </Tooltip>
+                                    <Button size="small" type="link" onClick={() => setProblemRow(row)}>Решить</Button>
                                 ) },
                             ]} />
                     )}
