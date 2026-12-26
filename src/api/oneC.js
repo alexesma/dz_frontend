@@ -170,6 +170,10 @@ export const getReceiptExpenses = (receiptId) =>
 export const addReceiptExpense = (receiptId, body) =>
     api.post(`/1c/odata-bridge/receipts/${receiptId}/expenses`, body);
 
+export const getOneCPriceExport = () => api.get('/1c/odata-bridge/prices');
+
+export const startOneCPriceExport = () => api.post('/1c/odata-bridge/prices');
+
 export const createOneCAct = (body) => api.post('/1c/odata-bridge/acts', body);
 
 export const getOneCAct = (id) => api.get(`/1c/odata-bridge/acts/${id}`);
