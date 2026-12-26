@@ -1,4 +1,5 @@
 import OpenInOneC from './OpenInOneC';
+import OneCInvoiceButton from './OneCInvoiceButton';
 import { OpenProductButton } from './AutopartPopup';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1252,6 +1253,7 @@ const CustomerOrderDetailPage = () => {
                     <Button onClick={() => navigate(returnTo)}>
                         Назад к списку
                     </Button>
+                    {order && <OneCInvoiceButton orderId={order.id} />}
                     {order && (
                         <Button onClick={() => setEditOpen(true)}>
                             Редактировать заказ
