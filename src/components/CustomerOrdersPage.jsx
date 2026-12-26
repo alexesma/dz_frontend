@@ -741,14 +741,21 @@ const CustomerOrdersPage = () => {
             `Отказ: ${rejectedLabel}`,
         ].join('\n');
 
+        const parts = [
+            ['Склад', record.stock_sum, formatMoney(record.stock_sum)],
+            ['Поставщики', record.supplier_sum, formatMoney(record.supplier_sum)],
+            ['Отказ', record.rejected_sum, rejectedLabel],
+        ].filter(([, sum]) => Number(sum) > 0);
+
         return (
             <Tooltip title={<span style={{ whiteSpace: 'pre-line' }}>{details}</span>}>
                 <div className="customer-order-execution">
-                    <span className="row"><b>Склад</b><i>{formatMoney(record.stock_sum)}</i></span>
-                    <span className="row"><b>Поставщики</b><i>{formatMoney(record.supplier_sum)}</i></span>
-                    <span className={`row${Number.isFinite(rejectedPercent) && rejectedPercent > 0 ? ' has-rejection' : ''}`}>
-                        <b>Отказ</b><i>{rejectedLabel}</i>
-                    </span>
+                    {!parts.length && <span className="row">—</span>}
+                    {parts.map(([name, , label]) => (
+                        <span key={name} className={`row${name === 'Отказ' ? ' has-rejection' : ''}`}>
+                            <b>{name}</b><i>{label}</i>
+                        </span>
+                    ))}
                 </div>
             </Tooltip>
         );
@@ -763,20 +770,27 @@ const CustomerOrdersPage = () => {
         const actions = record.next_actions || [];
         const [mainAction, ...otherActions] = actions;
         const labels = (list) => list.map((action) => NEXT_ACTION_LABELS[action] || action).join(', ');
-        return <div className="customer-order-fulfillment">
-            <div>К отгрузке <b>{progress.ordered}</b> · поступило <b>{progress.received || 0}</b></div>
-            <div>Этикетки <b>{(progress.cross_labeled || 0) + (progress.own_labeled || 0)}</b>
-                {' · '}в реализ. <b>{progress.committed || 0}</b>
-                {' · '}готово <b>{progress.ready || 0}</b></div>
-            {mainAction && <div className="actions">
-                <Tag color={mainAction === 'create_realization' ? 'green' : 'blue'}>
-                    {NEXT_ACTION_LABELS[mainAction] || mainAction}
-                </Tag>
-                {otherActions.length > 0 && <Tooltip title={labels(otherActions)}>
-                    <Tag>+{otherActions.length}</Tag>
-                </Tooltip>}
-            </div>}
-        </div>;
+        const labelled = (progress.cross_labeled || 0) + (progress.own_labeled || 0);
+        const details = [
+            `К отгрузке: ${progress.ordered}`,
+            `Поступило: ${progress.received || 0}`,
+            `Этикетки: ${labelled}`,
+            `В реализации: ${progress.committed || 0}`,
+            `Готово: ${progress.ready || 0}`,
+            otherActions.length ? `Ещё: ${labels(otherActions)}` : null,
+        ].filter(Boolean).join('\n');
+        return <Tooltip title={<span style={{ whiteSpace: 'pre-line' }}>{details}</span>}>
+            <div className="customer-order-fulfillment">
+                <div>К отгр. <b>{progress.ordered}</b> · пост. <b>{progress.received || 0}</b>
+                    {' · '}готово <b>{progress.ready || 0}</b></div>
+                {mainAction && <div className="actions">
+                    <Tag color={mainAction === 'create_realization' ? 'green' : 'blue'}>
+                        {NEXT_ACTION_LABELS[mainAction] || mainAction}
+                    </Tag>
+                    {otherActions.length > 0 && <Tag>+{otherActions.length}</Tag>}
+                </div>}
+            </div>
+        </Tooltip>;
     };
 
     const columns = [
@@ -870,27 +884,34 @@ const CustomerOrdersPage = () => {
             width: '9%',
             render: (value, record) => {
                 const fulfillment = FULFILLMENT_LABELS[record.fulfillment_state];
+                const market = record.marketplace_state;
+                const statusLabel = ORDER_STATUS_LABELS[value] || value || '—';
+                const emex = record.emex_status
+                    && `Emex · ${EMEX_ORDER_STATUS_LABELS[record.emex_status] || record.emex_status}`;
+                // На строке не больше двух линий: подробности — в подсказке.
+                const second = emex || (market ? null : fulfillment?.text);
+                const hint = [
+                    `Статус заказа: ${statusLabel}`,
+                    market && `На маркетплейсе: ${market.label}`,
+                    fulfillment && `Отгрузка: ${fulfillment.text}`,
+                    emex,
+                ].filter(Boolean).join('\n');
                 return (
-                    <div style={{ whiteSpace: 'nowrap', lineHeight: 1.25 }}>
-                        <div>{ORDER_STATUS_LABELS[value] || value || '—'}</div>
-                        {record.marketplace_state && (
-                            <Tag
-                                color={record.marketplace_state.color}
-                                title="Статус на маркетплейсе"
-                                style={{ marginInlineEnd: 0 }}
-                            >
-                                {record.marketplace_state.label}
-                            </Tag>
-                        )}
-                        {record.emex_status && <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'normal' }}>
-                            Emex · {EMEX_ORDER_STATUS_LABELS[record.emex_status] || record.emex_status}
-                        </Text>}
-                        {fulfillment ? (
-                            <div style={{ fontSize: 12, color: fulfillment.color }}>
-                                {fulfillment.text}
-                            </div>
-                        ) : null}
-                    </div>
+                    <Tooltip title={<span style={{ whiteSpace: 'pre-line' }}>{hint}</span>}>
+                        <div className="customer-order-status">
+                            {market ? (
+                                <Tag color={market.color}>
+                                    {market.color === 'red' && <WarningOutlined />}{' '}
+                                    {market.label.replace(' · не списан', '')}
+                                </Tag>
+                            ) : <div>{statusLabel}</div>}
+                            {second && (
+                                <div style={{ fontSize: 12, color: emex ? '#8c8c8c' : fulfillment?.color }}>
+                                    {second}
+                                </div>
+                            )}
+                        </div>
+                    </Tooltip>
                 );
             },
         },
