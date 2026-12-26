@@ -51,6 +51,14 @@ const OneCInvoiceButton = ({ orderId }) => {
                     {invoice.amount != null && ` на ${invoice.amount.toLocaleString('ru-RU')} ₽`}
                 </Tag>
             )}
+            {invoice.number && invoice.paid != null && (
+                <Tag color={invoice.paid >= invoice.amount ? 'green' : (invoice.paid > 0 ? 'gold' : 'default')}>
+                    {invoice.paid >= invoice.amount && 'Оплачен'}
+                    {invoice.paid > 0 && invoice.paid < invoice.amount
+                        && `Оплачено ${invoice.paid.toLocaleString('ru-RU')} ₽`}
+                    {!(invoice.paid > 0) && 'Оплаты в 1С нет'}
+                </Tag>
+            )}
             {invoice.status === 'error' && (
                 <Tooltip title={invoice.error}>
                     <Tag color="red">Ошибка 1С</Tag>
