@@ -191,3 +191,11 @@ export const getOneCInvoicePrintUrl = (orderId) =>
 export const getOneCVatInvoices = () => api.get('/1c/odata-bridge/vat-invoices');
 
 export const saveOneCVatInvoices = (since) => api.put('/1c/odata-bridge/vat-invoices', { since });
+
+export const getOneCOpeningDebts = () => api.get('/1c/odata-bridge/opening-debts');
+
+export const saveOneCOpeningDebts = (onDate, rows) => api.put(
+    '/1c/odata-bridge/opening-debts', { on_date: onDate, rows },
+);
+
+export const sendOneCOpeningDebts = () => api.post('/1c/odata-bridge/opening-debts/send');
