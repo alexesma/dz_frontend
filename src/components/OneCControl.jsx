@@ -210,7 +210,7 @@ export default function OneCControl() {
     const stats = [
         ['problems', 'Нужно исправить', counts.problems, counts.problems ? 'bad' : 'good'],
         ['waiting', 'В пути', counts.waiting, 'plain'],
-        [null, 'Проведено сегодня', counts.done_today, 'good'],
+        [null, 'Новых проведено сегодня', counts.done_today, 'good'],
     ];
 
     return (
@@ -222,6 +222,12 @@ export default function OneCControl() {
                     <div>
                         <div className="occ-hero__title">{data ? state.message : 'Проверяем обмен…'}</div>
                         {state.description && <div className="occ-muted">{state.description}</div>}
+                        {counts.rechecking > 0 && (
+                            <div className="occ-muted">
+                                Старые документы на перепроверке: {counts.rechecking}. Они уже
+                                проведены в 1С, делать ничего не нужно.
+                            </div>
+                        )}
                     </div>
                 </div>
                 <div className="occ-hero__stats">
