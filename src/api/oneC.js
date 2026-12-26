@@ -187,3 +187,7 @@ export const createOneCInvoice = (orderId) => api.post(`/1c/invoices/${orderId}`
 
 export const getOneCInvoicePrintUrl = (orderId) =>
     `${api.defaults.baseURL}/1c/invoices/${orderId}/print`;
+
+export const getOneCVatInvoices = () => api.get('/1c/odata-bridge/vat-invoices');
+
+export const saveOneCVatInvoices = (since) => api.put('/1c/odata-bridge/vat-invoices', { since });

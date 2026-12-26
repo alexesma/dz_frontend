@@ -41,6 +41,7 @@ import OneCODataInbound from './OneCODataInbound';
 import OneCCompactText from './OneCCompactText';
 import OneCFinance from './OneCFinance';
 import OneCPriceExport from './OneCPriceExport';
+import OneCVatInvoices from './OneCVatInvoices';
 import OneCControl from './OneCControl';
 import { exchangeProblem } from '../utils/oneCExchangeProblem';
 import UnfStockReconciliationCard from './UnfStockReconciliationCard';
@@ -729,7 +730,7 @@ const OneCExchangePage = () => {
                 items={[
                     { key: 'control', label: 'Контроль', children: <OneCControl /> },
                     { key: 'finance', label: 'Расчёты и продажи', children: (
-                        <><OneCPriceExport /><OneCFinance /></>
+                        <><OneCVatInvoices /><OneCPriceExport /><OneCFinance /></>
                     ) },
                     { key: 'inbound', label: 'Документы из 1С', children: (
                         <Space direction="vertical" size="large" style={{ width: '100%' }}>
