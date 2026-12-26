@@ -160,3 +160,6 @@ export const getOneCControl = () => api.get('/1c/control');
 
 export const excludeOneCEnterpriseEvent = (eventId, reason) =>
     api.post(`/1c/enterprise-data/events/${eventId}/exclude`, { reason });
+
+export const getOneCFinance = () =>
+    api.get('/1c/odata-bridge/finance');

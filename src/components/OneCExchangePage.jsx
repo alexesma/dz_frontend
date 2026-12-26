@@ -39,6 +39,7 @@ import OneCODataReconciliation from './OneCODataReconciliation';
 import OneCODataBalances from './OneCODataBalances';
 import OneCODataInbound from './OneCODataInbound';
 import OneCCompactText from './OneCCompactText';
+import OneCFinance from './OneCFinance';
 import OneCControl from './OneCControl';
 import { exchangeProblem } from '../utils/oneCExchangeProblem';
 import UnfStockReconciliationCard from './UnfStockReconciliationCard';
@@ -726,6 +727,7 @@ const OneCExchangePage = () => {
             <Tabs activeKey={activeTab} onChange={(tab) => setSearchParams({ tab }, { replace: true })}
                 items={[
                     { key: 'control', label: 'Контроль', children: <OneCControl /> },
+                    { key: 'finance', label: 'Расчёты и продажи', children: <OneCFinance /> },
                     { key: 'inbound', label: 'Документы из 1С', children: (
                         <Space direction="vertical" size="large" style={{ width: '100%' }}>
                             <OneCForeignDocuments />
