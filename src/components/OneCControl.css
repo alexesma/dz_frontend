@@ -128,7 +128,7 @@
 
 .occ-row {
     display: grid;
-    grid-template-columns: minmax(180px, 230px) minmax(0, 1fr) auto;
+    grid-template-columns: minmax(150px, 190px) minmax(0, 1fr) auto;
     gap: 6px 18px;
     align-items: center;
     padding: 10px 14px;
@@ -163,7 +163,8 @@
 }
 
 .occ-row__headline .ant-tag {
-    margin-inline-end: 8px;
+    display: table;
+    margin: 0 0 3px;
 }
 
 .occ-row__message.ant-typography {
@@ -176,7 +177,7 @@
     justify-content: flex-end;
     align-items: center;
     gap: 6px;
-    max-width: 330px;
+    max-width: 260px;
 }
 
 .occ-empty {
