@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Input, Space, Statistic, Table, Typography, message } from 'antd';
 import { getOneCFinance } from '../api/oneC';
+import OneCActModal from './OneCActModal';
 
 const money = (value) => (Number(value) || 0)
     .toLocaleString('ru-RU', { maximumFractionDigits: 0 });
@@ -21,6 +22,7 @@ const OneCFinance = () => {
     const [data, setData] = useState({ rows: [] });
     const [loading, setLoading] = useState(false);
     const [search, setSearch] = useState('');
+    const [party, setParty] = useState(null);
 
     const load = useCallback(() => {
         setLoading(true);
@@ -82,8 +84,18 @@ const OneCFinance = () => {
                         render: (value) => (Number(value) ? money(value) : '—'),
                         sorter: (a, b) => (Number(a[key]) || 0) - (Number(b[key]) || 0),
                     })),
+                    {
+                        title: '',
+                        key: 'act',
+                        fixed: 'right',
+                        width: 110,
+                        render: (_, row) => (
+                            <Button size="small" onClick={() => setParty(row)}>Акт сверки</Button>
+                        ),
+                    },
                 ]}
             />
+            {party && <OneCActModal party={party} onClose={() => setParty(null)} />}
         </Space>
     );
 };

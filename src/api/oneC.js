@@ -164,6 +164,13 @@ export const excludeOneCEnterpriseEvent = (eventId, reason) =>
 export const getOneCFinance = () =>
     api.get('/1c/odata-bridge/finance');
 
+export const createOneCAct = (body) => api.post('/1c/odata-bridge/acts', body);
+
+export const getOneCAct = (id) => api.get(`/1c/odata-bridge/acts/${id}`);
+
+export const getOneCActPrintUrl = (id) =>
+    `${api.defaults.baseURL}/1c/odata-bridge/acts/${id}/print`;
+
 export const getOneCInvoice = (orderId) => api.get(`/1c/invoices/${orderId}`);
 
 export const createOneCInvoice = (orderId) => api.post(`/1c/invoices/${orderId}`);
