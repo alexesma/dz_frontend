@@ -36,6 +36,7 @@ import {
     message,
 } from 'antd';
 import {
+    CarOutlined,
     DeleteOutlined,
     EditOutlined,
     FileTextOutlined,
@@ -75,6 +76,7 @@ import ReceiptMarkingPanel, { ReceiptMarkingBadge } from './ReceiptMarkingPanel'
 import { markingItemBadge } from './receiptMarkingUtils';
 import { usePrintDelivery } from '../utils/usePrintDelivery';
 import { describeApiError } from '../utils/apiError';
+import ReceiptExpenseModal from './ReceiptExpenseModal';
 
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -372,6 +374,7 @@ const IncomingSupplierDocumentsPage = () => {
     const [loading, setLoading] = useState(false);
     const [diadocByReceiptId, setDiadocByReceiptId] = useState({});
     const [postingId, setPostingId] = useState(null);
+    const [expenseFor, setExpenseFor] = useState(null);
     const [unpostingId, setUnpostingId] = useState(null);
     const [deletingId, setDeletingId] = useState(null);
     const [sendingUpdId, setSendingUpdId] = useState(null);
@@ -1091,7 +1094,7 @@ const IncomingSupplierDocumentsPage = () => {
             ) : '—'),
         },
         {
-            title: 'Действия', key: 'actions', width: 190,
+            title: 'Действия', key: 'actions', width: 222,
             render: (_, row) => (
                 <Space size={4} wrap={false} onClick={(e) => e.stopPropagation()}>
                     {row.is_technical ? (
@@ -1110,6 +1113,12 @@ const IncomingSupplierDocumentsPage = () => {
                             loading={postingId === row.id}>
                             Провести
                         </Button>
+                    )}
+                    {row.posted_at && !row.is_technical && (
+                        <Tooltip title="Доставка и прочие расходы">
+                            <Button size="small" icon={<CarOutlined />}
+                                onClick={() => setExpenseFor(row.id)} />
+                        </Tooltip>
                     )}
                     <Tooltip title="Открыть документ">
                         <Button size="small" icon={<FileTextOutlined />}
@@ -2310,6 +2319,9 @@ const IncomingSupplierDocumentsPage = () => {
                     </Button>
                 </Form>
             </Modal>
+            {expenseFor && (
+                <ReceiptExpenseModal receiptId={expenseFor} onClose={() => setExpenseFor(null)} />
+            )}
         </div>
     );
 };
