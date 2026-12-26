@@ -844,7 +844,7 @@ const ShipmentDetailPage = () => {
                     <Space>
                         <OpenInOneC type="shipment" id={shipment.id} />
                         <ShipmentPrintMenu shipmentId={shipment.id} docNumber={shipment.doc_number} />
-                        {shipment.status === 'posted' && user?.role === 'admin' &&
+                        {shipment.status === 'posted' &&
                             <Button onClick={() => navigate(`/documents/shipment-corrections?shipmentId=${shipment.id}`)}>
                                 Создать корректировку
                             </Button>}

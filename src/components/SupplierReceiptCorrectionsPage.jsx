@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Card, DatePicker, Input, InputNumber, Select, Space, Table, Tag, Typography, message } from 'antd';
 import dayjs from 'dayjs';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
     createSupplierReceiptCorrection,
     downloadSupplierReceiptCorrectionAttachment,
@@ -26,6 +26,8 @@ export default function SupplierReceiptCorrectionsPage() {
     const [comment, setComment] = useState('');
     const [quantities, setQuantities] = useState({});
     const [busy, setBusy] = useState(false);
+    const [searchParams] = useSearchParams();
+    const linkedReceipt = Number(searchParams.get('receiptId')) || null;
 
     const refresh = useCallback(async () => {
         const [correctionResponse, receiptResponse] = await Promise.all([
@@ -59,6 +61,15 @@ export default function SupplierReceiptCorrectionsPage() {
             message.error(errorText(error));
         }
     }, [corrections]);
+
+    // переход из документа поступления: сразу открываем новую корректировку по нему
+    const opened = useRef(false);
+    useEffect(() => {
+        if (linkedReceipt && !opened.current) {
+            opened.current = true;
+            openReceipt(linkedReceipt);
+        }
+    }, [linkedReceipt, openReceipt]);
 
     const openCorrection = (row) => {
         setSelected(row);

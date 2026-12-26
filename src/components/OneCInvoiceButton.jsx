@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Space, Tag, Tooltip, message } from 'antd';
-import { createOneCInvoice, getOneCInvoice } from '../api/oneC';
+import { createOneCInvoice, getOneCInvoice, getOneCInvoicePrintUrl } from '../api/oneC';
+import { usePrintDelivery } from '../utils/usePrintDelivery';
 
 const OneCInvoiceButton = ({ orderId }) => {
     const [invoice, setInvoice] = useState({ status: null });
     const [sending, setSending] = useState(false);
+    const { printUrl } = usePrintDelivery('a4');
+
+    const print = () => printUrl(getOneCInvoicePrintUrl(orderId), `Счёт ${invoice.number}`)
+        .catch((error) => message.error(
+            error.response?.data?.detail || error.message || 'Не удалось напечатать счёт',
+        ));
 
     const load = useCallback(() => getOneCInvoice(orderId)
         .then((response) => setInvoice(response.data))
@@ -35,6 +42,9 @@ const OneCInvoiceButton = ({ orderId }) => {
             <Button loading={sending || invoice.status === 'pending'} onClick={request}>
                 {invoice.number ? 'Обновить счёт в 1С' : 'Выставить счёт в 1С'}
             </Button>
+            {invoice.number && invoice.status !== 'pending' && (
+                <Button onClick={print}>Печать счёта</Button>
+            )}
             {invoice.number && (
                 <Tag color={invoice.status === 'error' ? 'orange' : 'green'}>
                     Счёт № {invoice.number}

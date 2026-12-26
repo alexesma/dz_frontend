@@ -218,7 +218,7 @@ const AppRoutes = () => (
         <Route path="/customer-orders/suppliers/:orderId" element={<RequireAuth><CustomerSupplierOrderDetailPage /></RequireAuth>} />
         <Route path="/documents/incoming" element={<RequireAuth><IncomingSupplierDocumentsPage /></RequireAuth>} />
         <Route path="/documents/corrections" element={<RequireAuth><SupplierReceiptCorrectionsPage /></RequireAuth>} />
-        <Route path="/documents/shipment-corrections" element={<RequireAdmin><ShipmentCorrectionsPage /></RequireAdmin>} />
+        <Route path="/documents/shipment-corrections" element={<RequireAuth><ShipmentCorrectionsPage /></RequireAuth>} />
         <Route path="/documents/outgoing" element={<RequireAuth><OutgoingCustomerDocumentsPage /></RequireAuth>} />
         <Route path="/documents/diadoc" element={<RequireAdmin><DiadocPage /></RequireAdmin>} />
         <Route path="/emex" element={<RequireAdmin><EmexPage /></RequireAdmin>} />

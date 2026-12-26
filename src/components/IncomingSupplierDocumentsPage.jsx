@@ -1643,6 +1643,11 @@ const IncomingSupplierDocumentsPage = () => {
                         <Space>
                             <span>Документ поступления #{detailReceipt.id}</span>
                             <OpenInOneC type="supplier_receipt" id={detailReceipt.id} />
+                            {detailReceipt.posted_at && (
+                                <Button href={`/documents/corrections?receiptId=${detailReceipt.id}`}>
+                                    Создать корректировку
+                                </Button>
+                            )}
                             {detailReceipt.posted_at
                                 ? <Tag color="green">Проведен</Tag>
                                 : <Tag color="gold">Документ</Tag>}

@@ -167,3 +167,6 @@ export const getOneCFinance = () =>
 export const getOneCInvoice = (orderId) => api.get(`/1c/invoices/${orderId}`);
 
 export const createOneCInvoice = (orderId) => api.post(`/1c/invoices/${orderId}`);
+
+export const getOneCInvoicePrintUrl = (orderId) =>
+    `${api.defaults.baseURL}/1c/invoices/${orderId}/print`;
