@@ -1,0 +1,107 @@
+.dash-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+}
+
+.dash-kpi {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 10px 14px;
+    border: 1px solid #e6e9ef;
+    border-left: 4px solid #1668dc;
+    border-radius: 12px;
+    background: #fff;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: box-shadow 0.15s, transform 0.15s;
+}
+
+.dash-kpi:hover,
+.dash-kpi.is-active {
+    box-shadow: 0 4px 14px rgba(31, 36, 48, 0.1);
+    transform: translateY(-1px);
+}
+
+.dash-kpi.is-active { background: #f0f6ff; }
+.dash-kpi.is-good { border-left-color: #2f9e44; }
+.dash-kpi.is-warn { border-left-color: #e8890c; }
+.dash-kpi.is-bad { border-left-color: #d9363e; }
+
+.dash-kpi span {
+    color: #7a828e;
+    font-size: 12px;
+}
+
+.dash-kpi strong {
+    font-size: 20px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
+}
+
+.dash-tabs .ant-tabs-nav {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin-bottom: 14px;
+    background: #f5f5f5;
+}
+
+.dash-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.dash-tabs .ant-card {
+    border-radius: 14px;
+}
+
+.dash-watch-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.dash-watch-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(520px, 100%), 1fr));
+    gap: 12px;
+    align-items: start;
+}
+
+.dash-watch-item {
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid #e6e9ef;
+    border-left: 4px solid #c3cad6;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.dash-watch-item.is-good { border-left-color: #2f9e44; }
+.dash-watch-item.is-warn { border-left-color: #e8890c; }
+
+.dash-watch-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.dash-watch-head .dashboard-watch-decision {
+    flex-direction: row !important;
+    align-items: center;
+}
+
+.dash-watch-item .dashboard-watch-offers {
+    margin-top: 8px;
+}

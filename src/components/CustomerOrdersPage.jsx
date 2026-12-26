@@ -873,6 +873,15 @@ const CustomerOrdersPage = () => {
                 return (
                     <div style={{ whiteSpace: 'nowrap', lineHeight: 1.25 }}>
                         <div>{ORDER_STATUS_LABELS[value] || value || '—'}</div>
+                        {record.marketplace_state && (
+                            <Tag
+                                color={record.marketplace_state.color}
+                                title="Статус на маркетплейсе"
+                                style={{ marginInlineEnd: 0 }}
+                            >
+                                {record.marketplace_state.label}
+                            </Tag>
+                        )}
                         {record.emex_status && <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'normal' }}>
                             Emex · {EMEX_ORDER_STATUS_LABELS[record.emex_status] || record.emex_status}
                         </Text>}

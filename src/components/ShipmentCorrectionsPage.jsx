@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    Alert, Button, Card, DatePicker, Input, InputNumber, Select,
+    Button, Card, DatePicker, Empty, Input, InputNumber, Segmented, Select,
     Space, Table, Tag, Typography, message,
 } from 'antd';
 import dayjs from 'dayjs';
@@ -17,6 +17,7 @@ import {
 } from '../api/diadoc';
 import OneCCorrectionState from './OneCCorrectionState';
 import { usePrintDelivery } from '../utils/usePrintDelivery';
+import './ShipmentCorrectionsPage.css';
 
 const { Title, Text } = Typography;
 const errorText = (error) => {
@@ -25,6 +26,15 @@ const errorText = (error) => {
     return detail || error?.message || 'Ошибка';
 };
 const today = () => dayjs().format('YYYY-MM-DD');
+const money = (value) => Number(value || 0).toLocaleString('ru-RU', {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+});
+const Field = ({ label, wide, children }) => (
+    <label className={wide ? 'ukd-field ukd-field--wide' : 'ukd-field'}>
+        <span>{label}</span>
+        {children}
+    </label>
+);
 
 export default function ShipmentCorrectionsPage() {
     const [searchParams] = useSearchParams();
@@ -37,6 +47,7 @@ export default function ShipmentCorrectionsPage() {
     const [selected, setSelected] = useState(null);
     const [values, setValues] = useState({});
     const [busy, setBusy] = useState(false);
+    const [view, setView] = useState('all');
     const [form, setForm] = useState({
         doc_number: '', doc_date: today(), basis_number: '', basis_date: today(),
         basis_description: '', reason: '', document_function: 'КСЧФДИС',
@@ -212,84 +223,168 @@ export default function ShipmentCorrectionsPage() {
     };
 
     const editable = Boolean(shipment && selected?.status !== 'posted');
-    return <div style={{ padding: 24 }}>
-        <Title level={3}>Корректировки реализаций — УКД</Title>
-        <Alert showIcon type="info" style={{ marginBottom: 16 }}
-            message="Укажите согласованное изменение количества или цены по проведённой реализации с НДС 22%. Исходный документ не меняется, а остатки меняются вместе с количеством."
-            description="Основание изменения обязательно. После проведения корректировка уходит в 1С и получает оттуда номер (обычно меньше минуты); формализованный УКД создаётся в Диадоке отдельно." />
-        <Card title="Документы" style={{ marginBottom: 16 }} extra={<Button onClick={startNew}>Новая корректировка</Button>}>
-            <Table rowKey="id" size="small" dataSource={corrections} pagination={{ pageSize: 10 }}
+    const drafts = corrections.filter((row) => row.status !== 'posted');
+    const oneCErrors = corrections.filter((row) => row.one_c_status === 'error');
+    const shownCorrections = view === 'draft' ? drafts
+        : view === 'error' ? oneCErrors : corrections;
+    const lineValues = (row) => {
+        const saved = selected?.status === 'posted'
+            ? selected.items.find((item) => item.shipment_item_id === row.id) : null;
+        const current = currentValues[row.id] || {};
+        const desired = values[row.id] || current;
+        return {
+            quantityBefore: Number(saved?.quantity_before ?? current.quantity ?? 0),
+            priceBefore: Number(saved?.price_before ?? current.price ?? 0),
+            quantityAfter: Number(desired.quantity ?? 0),
+            priceAfter: Number(desired.price ?? 0),
+        };
+    };
+    const totals = (shipment?.items || []).reduce((sum, row) => {
+        const line = lineValues(row);
+        return {
+            before: sum.before + line.quantityBefore * line.priceBefore,
+            after: sum.after + line.quantityAfter * line.priceAfter,
+        };
+    }, { before: 0, after: 0 });
+    const difference = totals.after - totals.before;
+    const setField = (name) => (event) => setForm((old) => ({
+        ...old, [name]: event.target.value,
+    }));
+    const setDate = (name) => (value) => setForm((old) => ({
+        ...old, [name]: value?.format('YYYY-MM-DD') || '',
+    }));
+    const setLine = (id, patch) => setValues((old) => ({
+        ...old, [id]: { ...(old[id] || currentValues[id]), ...patch },
+    }));
+
+    return <div className="ukd">
+        <div className="ukd-hero">
+            <div className="ukd-hero__text">
+                <Title level={3}>Корректировки реализаций — УКД</Title>
+                <Text type="secondary">Изменение количества или цены по проведённой реализации с НДС 22%</Text>
+                <details className="ukd-help">
+                    <summary>Как это работает</summary>
+                    <p>Исходный документ не меняется. Уменьшенное количество вернётся на склад,
+                        увеличенное спишется — и у нас, и в 1С. Отдельный возврат от клиента на этот же
+                        товар оформлять не нужно.</p>
+                    <p>Основание изменения обязательно. После проведения корректировка уходит в 1С и
+                        получает оттуда номер (обычно меньше минуты). Формализованный УКД создаётся
+                        в Диадоке отдельно.</p>
+                </details>
+            </div>
+            <div className="ukd-hero__stats">
+                <div className="ukd-stat"><strong>{corrections.length}</strong><span>всего</span></div>
+                <div className="ukd-stat"><strong>{drafts.length}</strong><span>черновиков</span></div>
+                <div className="ukd-stat"><strong>{oneCErrors.length}</strong><span>ошибок 1С</span></div>
+            </div>
+        </div>
+
+        <Card title={shipment ? `Документы по реализации #${shipment.doc_number || shipment.id}` : 'Документы'}
+            extra={<Space wrap>
+                <Segmented size="small" value={view} onChange={setView} options={[
+                    { value: 'all', label: 'Все' },
+                    { value: 'draft', label: 'Черновики' },
+                    { value: 'error', label: 'Ошибки 1С' },
+                ]} />
+                <Button type="primary" ghost onClick={startNew}>Новая корректировка</Button>
+            </Space>}>
+            <Table rowKey="id" size="small" dataSource={shownCorrections} scroll={{ x: 'max-content' }}
+                pagination={{ pageSize: 10, hideOnSinglePage: true }}
+                locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description="Корректировок пока нет. Выберите реализацию ниже." /> }}
                 columns={[
                     { title: 'УКД', dataIndex: 'doc_number', render: (value, row) => value || `#${row.id}` },
                     { title: 'Реализация', dataIndex: 'shipment_number', render: (value, row) => <Link to={`/warehouse/shipments/${row.shipment_id}`}>#{value || row.shipment_id}</Link> },
                     { title: 'Дата', dataIndex: 'doc_date', render: (value) => dayjs(value).format('DD.MM.YYYY') },
+                    { title: 'Причина', dataIndex: 'reason', ellipsis: true },
                     { title: 'Статус', dataIndex: 'status', render: (value) => <Tag color={value === 'posted' ? 'green' : 'orange'}>{value === 'posted' ? 'Проведена' : 'Черновик'}</Tag> },
                     { title: '1С', render: (_, row) => <OneCCorrectionState row={row} /> },
                     { title: 'Диадок', dataIndex: 'diadoc_outgoing_document_id', render: (value) => value ? <Link to="/documents/diadoc">УКД #{value}</Link> : '—' },
                     { title: '', render: (_, row) => <Button size="small" onClick={() => openCorrection(row).catch((error) => message.error(errorText(error)))}>Открыть</Button> },
                 ]} />
         </Card>
-        <Card title={selected ? `Корректировка #${selected.id}` : 'Новая корректировка'}>
-            <Space wrap style={{ marginBottom: 16 }}>
-                <Select showSearch filterOption={false} onSearch={(value) => searchShipments(value).catch(() => {})}
-                    style={{ width: 340 }} options={shipmentOptions} value={shipment?.id}
-                    disabled={Boolean(selected)} placeholder="Проведённая реализация"
-                    onChange={(id) => loadShipment(id).catch((error) => message.error(errorText(error)))} />
-                {shipment && <Link to={`/warehouse/shipments/${shipment.id}`}>Открыть реализацию</Link>}
-            </Space>
+
+        <Card title={selected ? `Корректировка #${selected.id}` : 'Новая корректировка'}
+            extra={shipment && <Link to={`/warehouse/shipments/${shipment.id}`}>Открыть реализацию</Link>}>
+            <div className="ukd-fields">
+                <Field label="Проведённая реализация" wide>
+                    <Select showSearch filterOption={false} onSearch={(value) => searchShipments(value).catch(() => {})}
+                        options={shipmentOptions} value={shipment?.id}
+                        disabled={Boolean(selected)} placeholder="Введите номер реализации"
+                        onChange={(id) => loadShipment(id).catch((error) => message.error(errorText(error)))} />
+                </Field>
+                {shipment && <>
+                    <Field label="Номер УКД">
+                        <Input placeholder="присвоит 1С" title="Оставьте пустым — номер присвоит 1С после проведения" value={form.doc_number} disabled={!editable} onChange={setField('doc_number')} />
+                    </Field>
+                    <Field label="Дата УКД">
+                        <DatePicker format="DD.MM.YYYY" value={dayjs(form.doc_date)} disabled={!editable} onChange={setDate('doc_date')} />
+                    </Field>
+                    <Field label="Вид документа">
+                        <Select value={form.document_function} disabled={!editable}
+                            options={[{ value: 'ДИС', label: 'ДИС — изменение' }, { value: 'КСЧФ', label: 'КСЧФ — корректировочный счёт-фактура' }, { value: 'КСЧФДИС', label: 'КСЧФДИС — с КСФ' }]}
+                            onChange={(value) => setForm((old) => ({ ...old, document_function: value }))} />
+                    </Field>
+                    <Field label="Документ-основание">
+                        <Input placeholder="например, соглашение" value={form.basis_description} disabled={!editable} onChange={setField('basis_description')} />
+                    </Field>
+                    <Field label="№ основания">
+                        <Input value={form.basis_number} disabled={!editable} onChange={setField('basis_number')} />
+                    </Field>
+                    <Field label="Дата основания">
+                        <DatePicker format="DD.MM.YYYY" value={form.basis_date ? dayjs(form.basis_date) : null} disabled={!editable} onChange={setDate('basis_date')} />
+                    </Field>
+                    <Field label="Причина изменения" wide>
+                        <Input value={form.reason} disabled={!editable} onChange={setField('reason')} />
+                    </Field>
+                </>}
+            </div>
+            {!shipment && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="Выберите реализацию, чтобы изменить количество или цену" />}
             {shipment && <>
-                <Space wrap style={{ marginBottom: 16 }}>
-                    <Input placeholder="Номер УКД (авто)" title="Оставьте пустым — номер присвоит 1С после проведения" style={{ width: 170 }} value={form.doc_number} disabled={!editable}
-                        onChange={(event) => setForm((old) => ({ ...old, doc_number: event.target.value }))} />
-                    <DatePicker value={dayjs(form.doc_date)} disabled={!editable}
-                        onChange={(value) => setForm((old) => ({ ...old, doc_date: value?.format('YYYY-MM-DD') || '' }))} />
-                    <Select value={form.document_function} disabled={!editable} style={{ width: 185 }}
-                        options={[{ value: 'ДИС', label: 'ДИС — изменение' }, { value: 'КСЧФ', label: 'КСЧФ — корректировочный счёт-фактура' }, { value: 'КСЧФДИС', label: 'КСЧФДИС — с КСФ' }]}
-                        onChange={(value) => setForm((old) => ({ ...old, document_function: value }))} />
-                    <Input placeholder="Документ-основание" style={{ width: 200 }} value={form.basis_description} disabled={!editable}
-                        onChange={(event) => setForm((old) => ({ ...old, basis_description: event.target.value }))} />
-                    <Input placeholder="№ основания" style={{ width: 145 }} value={form.basis_number} disabled={!editable}
-                        onChange={(event) => setForm((old) => ({ ...old, basis_number: event.target.value }))} />
-                    <DatePicker value={form.basis_date ? dayjs(form.basis_date) : null} disabled={!editable}
-                        onChange={(value) => setForm((old) => ({ ...old, basis_date: value?.format('YYYY-MM-DD') || '' }))} />
-                    <Input placeholder="Причина изменения" style={{ width: 270 }} value={form.reason} disabled={!editable}
-                        onChange={(event) => setForm((old) => ({ ...old, reason: event.target.value }))} />
-                </Space>
                 <Table rowKey="id" size="small" pagination={false} dataSource={shipment.items || []}
+                    scroll={{ x: 'max-content' }}
+                    rowClassName={(row) => {
+                        const line = lineValues(row);
+                        return line.quantityBefore !== line.quantityAfter || line.priceBefore !== line.priceAfter
+                            ? 'ukd-changed' : '';
+                    }}
                     columns={[
                         { title: 'Артикул', render: (_, row) => row.customer_oem || row.oem_number || '—' },
                         { title: 'Бренд / товар', render: (_, row) => `${row.customer_brand || row.brand_name || ''} ${row.customer_name || row.name || ''}` },
-                        { title: 'Кол-во до', render: (_, row) => selected?.status === 'posted'
-                            ? selected.items.find((item) => item.shipment_item_id === row.id)?.quantity_before ?? currentValues[row.id]?.quantity
-                            : currentValues[row.id]?.quantity },
+                        { title: 'Кол-во до', align: 'right', render: (_, row) => lineValues(row).quantityBefore },
                         { title: 'Кол-во после', render: (_, row) => <InputNumber min={0} disabled={!editable}
                             value={(values[row.id] || currentValues[row.id])?.quantity}
-                            onChange={(quantity) => setValues((old) => ({ ...old, [row.id]: {
-                                ...(old[row.id] || currentValues[row.id]), quantity,
-                            } }))} /> },
-                        { title: 'Цена до, с НДС', render: (_, row) => selected?.status === 'posted'
-                            ? selected.items.find((item) => item.shipment_item_id === row.id)?.price_before ?? currentValues[row.id]?.price
-                            : currentValues[row.id]?.price },
+                            onChange={(quantity) => setLine(row.id, { quantity })} /> },
+                        { title: 'Цена до, с НДС', align: 'right', render: (_, row) => money(lineValues(row).priceBefore) },
                         { title: 'Цена после, с НДС', render: (_, row) => <InputNumber min={0} precision={2} disabled={!editable}
                             value={(values[row.id] || currentValues[row.id])?.price}
-                            onChange={(price) => setValues((old) => ({ ...old, [row.id]: {
-                                ...(old[row.id] || currentValues[row.id]), price,
-                            } }))} /> },
+                            onChange={(price) => setLine(row.id, { price })} /> },
+                        { title: 'Разница', align: 'right', render: (_, row) => {
+                            const line = lineValues(row);
+                            const delta = line.quantityAfter * line.priceAfter - line.quantityBefore * line.priceBefore;
+                            return delta ? `${delta > 0 ? '+' : ''}${money(delta)}` : '—';
+                        } },
                     ]} />
-                <Space wrap style={{ marginTop: 16 }}>
-                    {editable && <>
-                        <Button loading={busy} onClick={() => save(false)}>Сохранить черновик</Button>
-                        <Button type="primary" loading={busy} onClick={() => save(true)}>Провести</Button>
-                    </>}
-                    {selected && <Button onClick={() => print(false)}>Предпросмотр УКД</Button>}
-                    {selected?.status === 'posted' && !selected.diadoc_outgoing_document_id &&
-                        <Button loading={busy} onClick={createDiadoc}>Создать УКД в Диадоке</Button>}
-                    {selected?.diadoc_outgoing_document_id &&
-                        <Button onClick={() => print(true)}>Печатная форма Диадока (PDF)</Button>}
-                </Space>
-                <div style={{ marginTop: 12 }}><Text type="secondary">
-                    Уменьшенное количество вернётся на склад, увеличенное спишется — и у нас, и в 1С. Отдельный возврат от клиента на этот же товар оформлять не нужно.
-                </Text></div>
+                <div className="ukd-footer">
+                    <div className="ukd-total">
+                        Было {money(totals.before)} → станет {money(totals.after)} ₽
+                        {difference !== 0 && <strong className={difference < 0 ? 'is-down' : 'is-up'}>
+                            {' '}({difference > 0 ? '+' : ''}{money(difference)} ₽)
+                        </strong>}
+                    </div>
+                    <Space wrap>
+                        {selected && <Button onClick={() => print(false)}>Предпросмотр УКД</Button>}
+                        {selected?.status === 'posted' && !selected.diadoc_outgoing_document_id &&
+                            <Button loading={busy} onClick={createDiadoc}>Создать УКД в Диадоке</Button>}
+                        {selected?.diadoc_outgoing_document_id &&
+                            <Button onClick={() => print(true)}>Печатная форма Диадока (PDF)</Button>}
+                        {editable && <>
+                            <Button loading={busy} onClick={() => save(false)}>Сохранить черновик</Button>
+                            <Button type="primary" loading={busy} onClick={() => save(true)}>Провести</Button>
+                        </>}
+                    </Space>
+                </div>
             </>}
         </Card>
     </div>;

@@ -21,6 +21,7 @@ import {
     Space,
     Statistic,
     Table,
+    Tabs,
     Tag,
     Typography,
     message,
@@ -45,6 +46,7 @@ import MarginMonthChart from './MarginMonthChart';
 import { PartPhotoBadge } from './PartPhotos';
 import { usePartPhotos } from './usePartPhotos';
 import { resolveDragonzapPhotoUrl } from '../api';
+import './Dashboard.css';
 
 const { Title, Text } = Typography;
 
@@ -501,6 +503,9 @@ const Dashboard = () => {
     );
     const [watchOffers, setWatchOffers] = useState({});
     const [watchOrderQty, setWatchOrderQty] = useState({});
+    const [watchView, setWatchView] = useState('all');
+    const [expandedWatch, setExpandedWatch] = useState([]);
+    const [activeTab, setActiveTab] = useState('watch');
     const [customers, setCustomers] = useState([]);
     const [selectedCustomerId, setSelectedCustomerId] = useState(null);
     const [schedulerJobTraces, setSchedulerJobTraces] = useState([]);
@@ -1812,9 +1817,25 @@ const Dashboard = () => {
         },
     ];
 
+    const reachedWatchItems = sortedWatchItems.filter((item) => getWatchPriceState(item).limitReached);
+    const shownWatchItems = watchView === 'reached' ? reachedWatchItems
+        : watchView === 'other'
+            ? sortedWatchItems.filter((item) => !getWatchPriceState(item).limitReached)
+            : sortedWatchItems;
+    const staleSources = Number(pricelistHealth?.summary?.stale || 0);
+    const deficitSkus = Number(inventoryControl?.summary?.out_of_stock_with_demand_skus || 0);
+    const kpis = [
+        { tab: 'watch', label: 'Цена достигнута', value: `${reachedWatchItems.length} из ${sortedWatchItems.length}`, tone: reachedWatchItems.length ? 'is-good' : '' },
+        { tab: 'orders', label: 'Спрос клиентов за 14 дней', value: formatMoney(orderSummary.customer_sum || 0) },
+        { tab: 'margin', label: 'Расчётная прибыль за 30 дней', value: formatMoney(profitAnalytics.totals.grossProfit), tone: profitAnalytics.totals.grossProfit < 0 ? 'is-bad' : 'is-good' },
+        { tab: 'stock', label: 'Стоимость склада', value: formatMoney(inventoryControl?.summary?.stock_value || 0) },
+        { tab: 'stock', label: 'Дефицитных SKU', value: formatNumber(deficitSkus), tone: deficitSkus ? 'is-warn' : 'is-good' },
+        { tab: 'prices', label: 'Устаревших прайсов', value: formatNumber(staleSources), tone: staleSources ? 'is-bad' : 'is-good' },
+    ];
+
     return (
         <div className="dashboard-command-center">
-            <Space direction="vertical" size="large" style={{ width: '100%' }}>
+            <Space direction="vertical" size="middle" style={{ width: '100%' }}>
                 <div className="dashboard-command-header">
                     <div>
                         <Title level={2} style={{ margin: 0 }}>Оперативная сводка</Title>
@@ -1832,639 +1853,698 @@ const Dashboard = () => {
                     </Button>
                 </div>
 
-                <Card
-                    title="Отслеживаемые позиции: предложения и быстрый заказ"
-                    extra={(
-                        <Select
-                            value={selectedCustomerId}
-                            style={{ width: 260 }}
-                            placeholder="Клиент для заказа"
-                            options={customers.map((item) => ({
-                                value: item.id,
-                                label: item.name || `Клиент #${item.id}`,
-                            }))}
-                            onChange={setSelectedCustomerId}
-                        />
-                    )}
-                >
-                    <Alert
-                        type="info"
-                        showIcon
-                        style={{ marginBottom: 12 }}
-                        message="Показываем лучшие доступные предложения, даже если они дороже контрольной цены. Сайт проверяется по точному бренду и артикулу, без кроссов. Контрольная цена влияет только на статус и уведомления."
-                    />
-                    <Table
-                        rowKey="id"
-                        loading={watchLoading}
-                        columns={watchColumns}
-                        dataSource={sortedWatchItems}
-                        pagination={false}
-                        tableLayout="fixed"
-                        className="dashboard-watch-table"
-                        expandable={{
-                            expandedRowKeys: sortedWatchItems.map(
-                                (item) => item.id,
-                            ),
-                            showExpandColumn: false,
-                            expandedRowRender: (watchItem) => (
-                                (watchOffers[watchItem.id] || []).length ? (
-                                    <Table
-                                        rowKey="key"
-                                        size="small"
-                                        columns={watchOfferColumns(watchItem)}
-                                        dataSource={watchOffers[watchItem.id] || []}
-                                        pagination={false}
-                                        tableLayout="fixed"
-                                        className="dashboard-watch-offers"
-                                    />
-                                ) : (
-                                    <Empty
-                                        image={Empty.PRESENTED_IMAGE_SIMPLE}
-                                        description={watchItem.last_seen_site_at
-                                            ? `Последняя цена ${formatMoney(watchItem.last_seen_site_price)} найдена ${formatDateTime(watchItem.last_seen_site_at)}. Подробный снимок появится после следующей регламентной проверки.`
-                                            : 'Регламент ещё не находил предложений с положительным остатком при точном поиске без кроссов'}
-                                    />
-                                )
-                            ),
-                        }}
-                    />
-                </Card>
-
-                <Card title="Заказы: динамика за 14 дней" loading={pendingSections.includes('динамика заказов')}>
-                    <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
-                        <Col xs={12} lg={6}>
-                            <Card size="small">
-                                <Statistic title="Заказы клиентов" value={orderSummary.customer_order_count || 0} suffix={`· ${formatNumber(orderSummary.customer_qty || 0)} шт.`} />
-                                <MonthDelta
-                                    current={orderSummary.customer_order_count}
-                                    previous={prevOrderSummary?.customer_order_count}
-                                    mode="percent"
-                                    label="к пред. 14 дням"
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={12} lg={6}>
-                            <Card size="small">
-                                <Statistic title="Сумма клиентского спроса" value={Number(orderSummary.customer_sum || 0)} precision={0} suffix="руб." />
-                                <MonthDelta
-                                    current={orderSummary.customer_sum}
-                                    previous={prevOrderSummary?.customer_sum}
-                                    mode="percent"
-                                    label="к пред. 14 дням"
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={12} lg={6}>
-                            <Card size="small">
-                                <Statistic title="Заказы поставщикам" value={orderSummary.supplier_order_count || 0} suffix={`· ${formatNumber(orderSummary.supplier_qty || 0)} шт.`} />
-                                <MonthDelta
-                                    current={orderSummary.supplier_order_count}
-                                    previous={prevOrderSummary?.supplier_order_count}
-                                    mode="percent"
-                                    label="к пред. 14 дням"
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={12} lg={6}>
-                            <Card size="small">
-                                <NullableStatistic
-                                    title="Покрытие адресуемого спроса закупкой"
-                                    value={orderSummary.purchase_coverage_pct}
-                                    precision={1}
-                                    suffix="%"
-                                />
-                                <MonthDelta
-                                    current={orderSummary.purchase_coverage_pct}
-                                    previous={prevOrderSummary?.purchase_coverage_pct}
-                                    mode="pp"
-                                    label="к пред. 14 дням"
-                                />
-                            </Card>
-                        </Col>
-                    </Row>
-                    <Table
-                        rowKey="date"
-                        size="small"
-                        columns={dailyColumns}
-                        dataSource={[...(orderDynamics?.daily || [])].reverse()}
-                        pagination={false}
-                        scroll={{ x: 1000 }}
-                    />
-                    <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
-                        <Col xs={24} xl={12}>
-                            <Card size="small" title="Кто больше заказывает у нас">
-                                <Table rowKey="partner_id" size="small" columns={customerPartnerColumns} dataSource={orderDynamics?.customers || []} pagination={{ pageSize: 10, showSizeChanger: true }} />
-                            </Card>
-                        </Col>
-                        <Col xs={24} xl={12}>
-                            <Card
-                                size="small"
-                                title="У кого больше заказываем мы"
-                                extra={(
-                                    <Segmented
-                                        size="small"
-                                        value={supplierPurchaseMode}
-                                        onChange={setSupplierPurchaseMode}
-                                        options={[
-                                            { label: 'На склад', value: 'warehouse' },
-                                            { label: 'Cross-docking', value: 'cross_docking' },
-                                        ]}
-                                    />
-                                )}
-                            >
-                                <Table
-                                    rowKey="partner_id"
-                                    size="small"
-                                    columns={supplierPartnerColumns}
-                                    dataSource={supplierPartnerRows}
-                                    pagination={{ pageSize: 10, showSizeChanger: true }}
-                                />
-                            </Card>
-                        </Col>
-                    </Row>
-                </Card>
-
-                <div>
-                    <Title level={3} style={{ marginBottom: 4 }}>
-                        Управленческие отчёты
-                    </Title>
-                    <Text type="secondary">
-                        Маржа, складской капитал, исполнение поставщиков и риск
-                        потерянных продаж
-                    </Text>
+                <div className="dash-kpis">
+                    {kpis.map((kpi) => (
+                        <button
+                            type="button"
+                            key={kpi.label}
+                            className={`dash-kpi ${kpi.tone || ''}${activeTab === kpi.tab ? ' is-active' : ''}`}
+                            onClick={() => setActiveTab(kpi.tab)}
+                        >
+                            <span>{kpi.label}</span>
+                            <strong>{kpi.value}</strong>
+                        </button>
+                    ))}
                 </div>
 
-                <Card title="Суммы заказов и расчётная маржа · последние 30 дней" loading={pendingSections.includes('маржинальность заказов')}>
-                    {profitIsEstimated && (
-                        <Alert
-                            type="info"
-                            showIcon
-                            style={{ marginBottom: 12 }}
-                            message="Сумма считается по всем входящим заказам. Прибыль и маржа оценочные: себестоимость берётся из цены поставщика по строке, учётной цены карточки или последней фактической закупки артикула. Позиции со своего склада пока без себестоимости — по ним прибыль не считается."
-                        />
-                    )}
-                    <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
-                        <Col xs={12} lg={8}>
-                            <Card size="small">
-                                <Statistic
-                                    title="Сумма заказов · весь спрос"
-                                    value={profitAnalytics.totals.orderTotal}
-                                    precision={0}
-                                    suffix="руб."
-                                />
-                                <MonthDelta
-                                    current={profitAnalytics.totals.orderTotal}
-                                    previous={prevProfitTotals.orderTotal}
-                                    mode="percent"
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={12} lg={8}>
-                            <Card size="small">
-                                <Statistic
-                                    title="Адресуемый спрос"
-                                    value={profitAnalytics.totals.addressableTotal}
-                                    precision={0}
-                                    suffix="руб."
-                                />
-                                <MonthDelta
-                                    current={profitAnalytics.totals.addressableTotal}
-                                    previous={prevProfitTotals.addressableTotal}
-                                    mode="percent"
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={12} lg={8}>
-                            <Card size="small">
-                                <NullableStatistic
-                                    title="Конверсия адресуемого спроса"
-                                    value={profitAnalytics.totals.conversionPct}
-                                    precision={1}
-                                    suffix="%"
-                                />
-                                <MonthDelta
-                                    current={profitAnalytics.totals.conversionPct}
-                                    previous={prevProfitTotals.conversionPct}
-                                    mode="pp"
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={12} lg={8}>
-                            <Card size="small">
-                                <Statistic
-                                    title="Расчётная прибыль"
-                                    value={profitAnalytics.totals.grossProfit}
-                                    precision={0}
-                                    suffix="руб."
-                                    valueStyle={{
-                                        color: profitAnalytics.totals.grossProfit < 0
-                                            ? '#cf1322'
-                                            : '#237804',
-                                    }}
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={12} lg={8}>
-                            <Card size="small">
-                                <NullableStatistic
-                                    title="Расчётная маржа"
-                                    value={profitAnalytics.totals.marginPct}
-                                    precision={1}
-                                    suffix="%"
-                                />
-                                <MonthDelta
-                                    current={profitAnalytics.totals.marginPct}
-                                    previous={prevProfitTotals.marginPct}
-                                    mode="pp"
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={12} lg={8}>
-                            <Card size="small">
-                                <NullableStatistic
-                                    title="Покрытие себестоимостью"
-                                    value={profitAnalytics.totals.costCoveragePct}
-                                    precision={1}
-                                    suffix="%"
-                                />
-                            </Card>
-                        </Col>
-                    </Row>
-                    {profitAnalytics.totals.noOfferQuantity > 0 && (
-                        <Alert
-                            type="info"
-                            showIcon
-                            style={{ marginBottom: 12 }}
-                            message={(
-                                <span>
-                                    {`Вне ассортимента: ${formatNumber(profitAnalytics.totals.noOfferQuantity)} шт. `}
-                                    {`на ${formatMoney(profitAnalytics.totals.noOfferTotal)} — по этим позициям нет предложения ни в одном подключённом источнике `}
-                                    {`(${formatNumber(profitAnalytics.totals.noOfferSharePct, 1)}% всего спроса). `}
-                                    {`Осознанный отказ по своей цене или фильтрам: ${formatNumber(profitAnalytics.totals.declinedQuantity)} шт. `}
-                                    {`на ${formatMoney(profitAnalytics.totals.declinedTotal)} `}
-                                    Конверсия считается от адресуемого спроса,
-                                    прибыль и маржа — от строк с известной
-                                    себестоимостью.
-                                </span>
-                            )}
-                        />
-                    )}
-                    {profitAnalytics.totals.uncostedQuantity > 0 && (
-                        <Alert
-                            type="warning"
-                            showIcon
-                            style={{ marginBottom: 12 }}
-                            message={`${formatNumber(profitAnalytics.totals.uncostedQuantity)} шт. ${profitIsEstimated ? 'исполнено' : 'отгружено'} без известной себестоимости. Для них прибыль и общая маржа не считаются.`}
-                        />
-                    )}
-                    {profitAnalytics.totals.unpricedOrderQuantity > 0 && (
-                        <Alert
-                            type="warning"
-                            showIcon
-                            style={{ marginBottom: 12 }}
-                            message={`${formatNumber(profitAnalytics.totals.unpricedOrderQuantity)} шт. заказано без цены. Эти позиции учтены в количестве, но не увеличивают сумму заказов.`}
-                        />
-                    )}
-                    {!profitRows.length && (
-                        <Alert
-                            type="warning"
-                            showIcon
-                            style={{ marginBottom: 12 }}
-                            message="За последние 30 дней строки клиентских заказов не найдены."
-                        />
-                    )}
-                    <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-                        <Col xs={24} xl={10}>
-                            <Card
-                                size="small"
-                                title="Месяц к месяцу · нарастающий итог"
-                                extra={(
-                                    <Segmented
+                <Tabs
+                    className="dash-tabs"
+                    activeKey={activeTab}
+                    onChange={setActiveTab}
+                    items={[
+                        { key: 'watch', label: 'Отслеживание', children: (
+                            <div className="dash-stack">
+                                <Card
+                                    title="Отслеживаемые позиции: предложения и быстрый заказ"
+                                    loading={watchLoading}
+                                    extra={(
+                                        <Select
+                                            value={selectedCustomerId}
+                                            style={{ width: 260 }}
+                                            placeholder="Клиент для заказа"
+                                            options={customers.map((item) => ({
+                                                value: item.id,
+                                                label: item.name || `Клиент #${item.id}`,
+                                            }))}
+                                            onChange={setSelectedCustomerId}
+                                        />
+                                    )}
+                                >
+                                    <div className="dash-watch-bar">
+                                        <Segmented
+                                            value={watchView}
+                                            onChange={setWatchView}
+                                            options={[
+                                                { label: `Все · ${sortedWatchItems.length}`, value: 'all' },
+                                                { label: `Цена достигнута · ${reachedWatchItems.length}`, value: 'reached' },
+                                                { label: `Остальные · ${sortedWatchItems.length - reachedWatchItems.length}`, value: 'other' },
+                                            ]}
+                                        />
+                                        <Text type="secondary" title="Сайт проверяется по точному бренду и артикулу, без кроссов. Контрольная цена влияет только на статус и уведомления.">
+                                            Лучшие предложения, даже дороже контрольной цены · без кроссов
+                                        </Text>
+                                    </div>
+                                    {shownWatchItems.length ? (
+                                        <div className="dash-watch-grid">
+                                            {shownWatchItems.map((watchItem) => {
+                                                const offers = watchOffers[watchItem.id] || [];
+                                                const state = getWatchPriceState(watchItem);
+                                                const tone = state.limitReached ? 'is-good'
+                                                    : state.hasLimit && state.bestPrice != null ? 'is-warn' : '';
+                                                const expanded = expandedWatch.includes(watchItem.id);
+                                                return (
+                                                    <div key={watchItem.id} className={`dash-watch-item ${tone}`}>
+                                                        <div className="dash-watch-head">
+                                                            {watchColumns[0].render(null, watchItem)}
+                                                            {watchColumns[2].render(null, watchItem)}
+                                                        </div>
+                                                        {watchColumns[1].render(null, watchItem)}
+                                                        {offers.length ? (
+                                                            <>
+                                                                <Table
+                                                                    rowKey="key"
+                                                                    size="small"
+                                                                    columns={watchOfferColumns(watchItem)}
+                                                                    dataSource={expanded ? offers : offers.slice(0, 2)}
+                                                                    pagination={false}
+                                                                    tableLayout="fixed"
+                                                                    className="dashboard-watch-offers"
+                                                                />
+                                                                {offers.length > 2 && (
+                                                                    <Button
+                                                                        type="link"
+                                                                        size="small"
+                                                                        onClick={() => setExpandedWatch((previous) => (
+                                                                            expanded
+                                                                                ? previous.filter((id) => id !== watchItem.id)
+                                                                                : [...previous, watchItem.id]
+                                                                        ))}
+                                                                    >
+                                                                        {expanded ? 'Свернуть' : `Ещё предложения: ${offers.length - 2}`}
+                                                                    </Button>
+                                                                )}
+                                                            </>
+                                                        ) : (
+                                                            <Text type="secondary">
+                                                                {watchItem.last_seen_site_at
+                                                                    ? `Последняя цена ${formatMoney(watchItem.last_seen_site_price)} найдена ${formatDateTime(watchItem.last_seen_site_at)}. Подробный снимок появится после следующей регламентной проверки.`
+                                                                    : 'Регламент ещё не находил предложений с положительным остатком при точном поиске без кроссов'}
+                                                            </Text>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Позиций нет" />}
+                                </Card>
+                            </div>
+                        ) },
+                        { key: 'orders', label: 'Заказы', children: (
+                            <div className="dash-stack">
+                                <Card title="Заказы: динамика за 14 дней" loading={pendingSections.includes('динамика заказов')}>
+                                    <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+                                        <Col xs={12} lg={6}>
+                                            <Card size="small">
+                                                <Statistic title="Заказы клиентов" value={orderSummary.customer_order_count || 0} suffix={`· ${formatNumber(orderSummary.customer_qty || 0)} шт.`} />
+                                                <MonthDelta
+                                                    current={orderSummary.customer_order_count}
+                                                    previous={prevOrderSummary?.customer_order_count}
+                                                    mode="percent"
+                                                    label="к пред. 14 дням"
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={12} lg={6}>
+                                            <Card size="small">
+                                                <Statistic title="Сумма клиентского спроса" value={Number(orderSummary.customer_sum || 0)} precision={0} suffix="руб." />
+                                                <MonthDelta
+                                                    current={orderSummary.customer_sum}
+                                                    previous={prevOrderSummary?.customer_sum}
+                                                    mode="percent"
+                                                    label="к пред. 14 дням"
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={12} lg={6}>
+                                            <Card size="small">
+                                                <Statistic title="Заказы поставщикам" value={orderSummary.supplier_order_count || 0} suffix={`· ${formatNumber(orderSummary.supplier_qty || 0)} шт.`} />
+                                                <MonthDelta
+                                                    current={orderSummary.supplier_order_count}
+                                                    previous={prevOrderSummary?.supplier_order_count}
+                                                    mode="percent"
+                                                    label="к пред. 14 дням"
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={12} lg={6}>
+                                            <Card size="small">
+                                                <NullableStatistic
+                                                    title="Покрытие адресуемого спроса закупкой"
+                                                    value={orderSummary.purchase_coverage_pct}
+                                                    precision={1}
+                                                    suffix="%"
+                                                />
+                                                <MonthDelta
+                                                    current={orderSummary.purchase_coverage_pct}
+                                                    previous={prevOrderSummary?.purchase_coverage_pct}
+                                                    mode="pp"
+                                                    label="к пред. 14 дням"
+                                                />
+                                            </Card>
+                                        </Col>
+                                    </Row>
+                                    <Table
+                                        rowKey="date"
                                         size="small"
-                                        value={marginChartMetric}
-                                        onChange={setMarginChartMetric}
-                                        options={[
-                                            { label: 'Сумма заказов', value: 'revenue' },
-                                            { label: 'Расч. прибыль', value: 'profit' },
-                                            { label: 'Расч. маржа %', value: 'margin' },
-                                        ]}
+                                        columns={dailyColumns}
+                                        dataSource={[...(orderDynamics?.daily || [])].reverse()}
+                                        pagination={false}
+                                        scroll={{ x: 1000 }}
                                     />
-                                )}
-                            >
-                                <MarginMonthChart
-                                    currentRows={profitRows}
-                                    prevRows={prevProfitRows}
-                                    metric={marginChartMetric}
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={24} xl={14}>
-                            <Card
-                                size="small"
-                                title="Изменение суммы заказов · месяц к месяцу"
-                                extra={(
-                                    <Text type="secondary" style={{ fontSize: 12 }}>
-                                        Объём + цена = изменение
-                                    </Text>
-                                )}
-                            >
-                                <Table
-                                    rowKey="key"
-                                    size="small"
-                                    columns={marginDecompositionColumns}
-                                    dataSource={marginDecomposition}
-                                    pagination={false}
-                                    scroll={{ x: 900 }}
-                                />
-                            </Card>
-                        </Col>
-                    </Row>
-                    <Row gutter={[16, 16]}>
-                        <Col xs={24} xl={14}>
-                            <Card size="small" title="Динамика по дням">
-                                <Table
-                                    rowKey="date"
-                                    size="small"
-                                    columns={profitDailyColumns}
-                                    dataSource={profitAnalytics.daily}
-                                    pagination={false}
-                                    scroll={{ x: 800 }}
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={24} xl={10}>
-                            <Card size="small" title="Клиенты с риском утечки маржи">
-                                <Table
-                                    rowKey="key"
-                                    size="small"
-                                    columns={marginRiskColumns}
-                                    dataSource={profitAnalytics.customers}
-                                    pagination={false}
-                                    scroll={{ x: 600 }}
-                                />
-                            </Card>
-                        </Col>
-                    </Row>
-                </Card>
+                                    <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+                                        <Col xs={24} xl={12}>
+                                            <Card size="small" title="Кто больше заказывает у нас">
+                                                <Table rowKey="partner_id" size="small" columns={customerPartnerColumns} dataSource={orderDynamics?.customers || []} pagination={{ pageSize: 10, showSizeChanger: true }} />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={24} xl={12}>
+                                            <Card
+                                                size="small"
+                                                title="У кого больше заказываем мы"
+                                                extra={(
+                                                    <Segmented
+                                                        size="small"
+                                                        value={supplierPurchaseMode}
+                                                        onChange={setSupplierPurchaseMode}
+                                                        options={[
+                                                            { label: 'На склад', value: 'warehouse' },
+                                                            { label: 'Cross-docking', value: 'cross_docking' },
+                                                        ]}
+                                                    />
+                                                )}
+                                            >
+                                                <Table
+                                                    rowKey="partner_id"
+                                                    size="small"
+                                                    columns={supplierPartnerColumns}
+                                                    dataSource={supplierPartnerRows}
+                                                    pagination={{ pageSize: 10, showSizeChanger: true }}
+                                                />
+                                            </Card>
+                                        </Col>
+                                    </Row>
+                                </Card>
+                            </div>
+                        ) },
+                        { key: 'margin', label: 'Маржа', children: (
+                            <div className="dash-stack">
+                                <Card title="Суммы заказов и расчётная маржа · последние 30 дней" loading={pendingSections.includes('маржинальность заказов')}>
+                                    {profitIsEstimated && (
+                                        <Alert
+                                            type="info"
+                                            showIcon
+                                            style={{ marginBottom: 12 }}
+                                            message="Сумма считается по всем входящим заказам. Прибыль и маржа оценочные: себестоимость берётся из цены поставщика по строке, учётной цены карточки или последней фактической закупки артикула. Позиции со своего склада пока без себестоимости — по ним прибыль не считается."
+                                        />
+                                    )}
+                                    <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+                                        <Col xs={12} lg={8}>
+                                            <Card size="small">
+                                                <Statistic
+                                                    title="Сумма заказов · весь спрос"
+                                                    value={profitAnalytics.totals.orderTotal}
+                                                    precision={0}
+                                                    suffix="руб."
+                                                />
+                                                <MonthDelta
+                                                    current={profitAnalytics.totals.orderTotal}
+                                                    previous={prevProfitTotals.orderTotal}
+                                                    mode="percent"
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={12} lg={8}>
+                                            <Card size="small">
+                                                <Statistic
+                                                    title="Адресуемый спрос"
+                                                    value={profitAnalytics.totals.addressableTotal}
+                                                    precision={0}
+                                                    suffix="руб."
+                                                />
+                                                <MonthDelta
+                                                    current={profitAnalytics.totals.addressableTotal}
+                                                    previous={prevProfitTotals.addressableTotal}
+                                                    mode="percent"
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={12} lg={8}>
+                                            <Card size="small">
+                                                <NullableStatistic
+                                                    title="Конверсия адресуемого спроса"
+                                                    value={profitAnalytics.totals.conversionPct}
+                                                    precision={1}
+                                                    suffix="%"
+                                                />
+                                                <MonthDelta
+                                                    current={profitAnalytics.totals.conversionPct}
+                                                    previous={prevProfitTotals.conversionPct}
+                                                    mode="pp"
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={12} lg={8}>
+                                            <Card size="small">
+                                                <Statistic
+                                                    title="Расчётная прибыль"
+                                                    value={profitAnalytics.totals.grossProfit}
+                                                    precision={0}
+                                                    suffix="руб."
+                                                    valueStyle={{
+                                                        color: profitAnalytics.totals.grossProfit < 0
+                                                            ? '#cf1322'
+                                                            : '#237804',
+                                                    }}
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={12} lg={8}>
+                                            <Card size="small">
+                                                <NullableStatistic
+                                                    title="Расчётная маржа"
+                                                    value={profitAnalytics.totals.marginPct}
+                                                    precision={1}
+                                                    suffix="%"
+                                                />
+                                                <MonthDelta
+                                                    current={profitAnalytics.totals.marginPct}
+                                                    previous={prevProfitTotals.marginPct}
+                                                    mode="pp"
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={12} lg={8}>
+                                            <Card size="small">
+                                                <NullableStatistic
+                                                    title="Покрытие себестоимостью"
+                                                    value={profitAnalytics.totals.costCoveragePct}
+                                                    precision={1}
+                                                    suffix="%"
+                                                />
+                                            </Card>
+                                        </Col>
+                                    </Row>
+                                    {profitAnalytics.totals.noOfferQuantity > 0 && (
+                                        <Alert
+                                            type="info"
+                                            showIcon
+                                            style={{ marginBottom: 12 }}
+                                            message={(
+                                                <span>
+                                                    {`Вне ассортимента: ${formatNumber(profitAnalytics.totals.noOfferQuantity)} шт. `}
+                                                    {`на ${formatMoney(profitAnalytics.totals.noOfferTotal)} — по этим позициям нет предложения ни в одном подключённом источнике `}
+                                                    {`(${formatNumber(profitAnalytics.totals.noOfferSharePct, 1)}% всего спроса). `}
+                                                    {`Осознанный отказ по своей цене или фильтрам: ${formatNumber(profitAnalytics.totals.declinedQuantity)} шт. `}
+                                                    {`на ${formatMoney(profitAnalytics.totals.declinedTotal)} `}
+                                                    Конверсия считается от адресуемого спроса,
+                                                    прибыль и маржа — от строк с известной
+                                                    себестоимостью.
+                                                </span>
+                                            )}
+                                        />
+                                    )}
+                                    {profitAnalytics.totals.uncostedQuantity > 0 && (
+                                        <Alert
+                                            type="warning"
+                                            showIcon
+                                            style={{ marginBottom: 12 }}
+                                            message={`${formatNumber(profitAnalytics.totals.uncostedQuantity)} шт. ${profitIsEstimated ? 'исполнено' : 'отгружено'} без известной себестоимости. Для них прибыль и общая маржа не считаются.`}
+                                        />
+                                    )}
+                                    {profitAnalytics.totals.unpricedOrderQuantity > 0 && (
+                                        <Alert
+                                            type="warning"
+                                            showIcon
+                                            style={{ marginBottom: 12 }}
+                                            message={`${formatNumber(profitAnalytics.totals.unpricedOrderQuantity)} шт. заказано без цены. Эти позиции учтены в количестве, но не увеличивают сумму заказов.`}
+                                        />
+                                    )}
+                                    {!profitRows.length && (
+                                        <Alert
+                                            type="warning"
+                                            showIcon
+                                            style={{ marginBottom: 12 }}
+                                            message="За последние 30 дней строки клиентских заказов не найдены."
+                                        />
+                                    )}
+                                    <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+                                        <Col xs={24} xl={10}>
+                                            <Card
+                                                size="small"
+                                                title="Месяц к месяцу · нарастающий итог"
+                                                extra={(
+                                                    <Segmented
+                                                        size="small"
+                                                        value={marginChartMetric}
+                                                        onChange={setMarginChartMetric}
+                                                        options={[
+                                                            { label: 'Сумма заказов', value: 'revenue' },
+                                                            { label: 'Расч. прибыль', value: 'profit' },
+                                                            { label: 'Расч. маржа %', value: 'margin' },
+                                                        ]}
+                                                    />
+                                                )}
+                                            >
+                                                <MarginMonthChart
+                                                    currentRows={profitRows}
+                                                    prevRows={prevProfitRows}
+                                                    metric={marginChartMetric}
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={24} xl={14}>
+                                            <Card
+                                                size="small"
+                                                title="Изменение суммы заказов · месяц к месяцу"
+                                                extra={(
+                                                    <Text type="secondary" style={{ fontSize: 12 }}>
+                                                        Объём + цена = изменение
+                                                    </Text>
+                                                )}
+                                            >
+                                                <Table
+                                                    rowKey="key"
+                                                    size="small"
+                                                    columns={marginDecompositionColumns}
+                                                    dataSource={marginDecomposition}
+                                                    pagination={false}
+                                                    scroll={{ x: 900 }}
+                                                />
+                                            </Card>
+                                        </Col>
+                                    </Row>
+                                    <Row gutter={[16, 16]}>
+                                        <Col xs={24} xl={14}>
+                                            <Card size="small" title="Динамика по дням">
+                                                <Table
+                                                    rowKey="date"
+                                                    size="small"
+                                                    columns={profitDailyColumns}
+                                                    dataSource={profitAnalytics.daily}
+                                                    pagination={false}
+                                                    scroll={{ x: 800 }}
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={24} xl={10}>
+                                            <Card size="small" title="Клиенты с риском утечки маржи">
+                                                <Table
+                                                    rowKey="key"
+                                                    size="small"
+                                                    columns={marginRiskColumns}
+                                                    dataSource={profitAnalytics.customers}
+                                                    pagination={false}
+                                                    scroll={{ x: 600 }}
+                                                />
+                                            </Card>
+                                        </Col>
+                                    </Row>
+                                </Card>
+                            </div>
+                        ) },
+                        { key: 'stock', label: 'Склад и спрос', children: (
+                            <div className="dash-stack">
+                                <Card title="Складской капитал и залежи" loading={pendingSections.includes('контроль запасов')}>
+                                    {Number(inventoryControl?.summary?.valuation_fallback_skus || 0) > 0 && (
+                                        <Alert
+                                            type="info"
+                                            showIcon
+                                            style={{ marginBottom: 12 }}
+                                            message={`Для ${formatNumber(inventoryControl.summary.valuation_fallback_skus)} позиций закупочная цена не заполнена: стоимость оценена по цене последнего нашего прайса.`}
+                                        />
+                                    )}
+                                    <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+                                        <Col xs={12} lg={6}>
+                                            <Card size="small"><Statistic title="Стоимость склада" value={Number(inventoryControl?.summary?.stock_value || 0)} precision={0} suffix="руб." /></Card>
+                                        </Col>
+                                        <Col xs={12} lg={6}>
+                                            <Card size="small"><Statistic title="Мёртвый запас" value={Number(inventoryControl?.summary?.dead_stock_value || 0)} precision={0} suffix="руб." valueStyle={{ color: '#cf1322' }} /></Card>
+                                        </Col>
+                                        <Col xs={12} lg={6}>
+                                            <Card size="small"><Statistic title="Медленных SKU" value={Number(inventoryControl?.summary?.slow_stock_skus || 0)} suffix="поз." /></Card>
+                                        </Col>
+                                        <Col xs={12} lg={6}>
+                                            <Card size="small"><Statistic title="Оборачиваемость" value={inventoryControl?.summary?.inventory_turnover} precision={2} suffix="раз/год" /></Card>
+                                        </Col>
+                                    </Row>
+                                    <Table
+                                        rowKey={(row) => `${row.state}:${row.autopart_id || row.oem_number}`}
+                                        size="small"
+                                        columns={frozenStockColumns}
+                                        dataSource={frozenStockRows}
+                                        pagination={{ pageSize: 10, showSizeChanger: false }}
+                                        scroll={{ x: 900 }}
+                                    />
+                                </Card>
 
-                <Card title="Складской капитал и залежи" loading={pendingSections.includes('контроль запасов')}>
-                    {Number(inventoryControl?.summary?.valuation_fallback_skus || 0) > 0 && (
-                        <Alert
-                            type="info"
-                            showIcon
-                            style={{ marginBottom: 12 }}
-                            message={`Для ${formatNumber(inventoryControl.summary.valuation_fallback_skus)} позиций закупочная цена не заполнена: стоимость оценена по цене последнего нашего прайса.`}
-                        />
-                    )}
-                    <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
-                        <Col xs={12} lg={6}>
-                            <Card size="small"><Statistic title="Стоимость склада" value={Number(inventoryControl?.summary?.stock_value || 0)} precision={0} suffix="руб." /></Card>
-                        </Col>
-                        <Col xs={12} lg={6}>
-                            <Card size="small"><Statistic title="Мёртвый запас" value={Number(inventoryControl?.summary?.dead_stock_value || 0)} precision={0} suffix="руб." valueStyle={{ color: '#cf1322' }} /></Card>
-                        </Col>
-                        <Col xs={12} lg={6}>
-                            <Card size="small"><Statistic title="Медленных SKU" value={Number(inventoryControl?.summary?.slow_stock_skus || 0)} suffix="поз." /></Card>
-                        </Col>
-                        <Col xs={12} lg={6}>
-                            <Card size="small"><Statistic title="Оборачиваемость" value={inventoryControl?.summary?.inventory_turnover} precision={2} suffix="раз/год" /></Card>
-                        </Col>
-                    </Row>
-                    <Table
-                        rowKey={(row) => `${row.state}:${row.autopart_id || row.oem_number}`}
-                        size="small"
-                        columns={frozenStockColumns}
-                        dataSource={frozenStockRows}
-                        pagination={{ pageSize: 10, showSizeChanger: false }}
-                        scroll={{ x: 900 }}
-                    />
-                </Card>
+                                <Card title="Риск потерянных продаж · нет остатка при наличии спроса" loading={pendingSections.includes('контроль запасов')}>
+                                    <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+                                        <Col xs={12} lg={6}>
+                                            <Card size="small"><Statistic title="Дефицитных SKU" value={Number(inventoryControl?.summary?.out_of_stock_with_demand_skus || 0)} suffix="поз." /></Card>
+                                        </Col>
+                                        <Col xs={12} lg={6}>
+                                            <Card size="small"><Statistic title="Уровень наличия" value={inventoryControl?.summary?.service_level_pct} precision={1} suffix="%" /></Card>
+                                        </Col>
+                                        <Col xs={24} lg={12}>
+                                            <Alert
+                                                type="warning"
+                                                showIcon
+                                                message="Потенциальная выручка — оценка по среднему спросу и текущей продажной цене, а не подтверждённая потеря."
+                                            />
+                                        </Col>
+                                    </Row>
+                                    <Table
+                                        rowKey={(row) => row.autopart_id || row.oem_number}
+                                        size="small"
+                                        columns={lostDemandColumns}
+                                        dataSource={lostDemandRows}
+                                        pagination={{ pageSize: 10, showSizeChanger: false }}
+                                        scroll={{ x: 1050 }}
+                                    />
+                                </Card>
+                            </div>
+                        ) },
+                        { key: 'suppliers', label: 'Поставщики', children: (
+                            <div className="dash-stack">
+                                <Card title="Надёжность поставщиков · последние 90 дней" loading={pendingSections.includes('надёжность поставщиков')}>
+                                    <Alert
+                                        type="info"
+                                        showIcon
+                                        style={{ marginBottom: 12 }}
+                                        message="Денежное исполнение считается по стоимости полученного объёма относительно созревших к оценке заказов. Незавершённая сумма показана отдельно в колонке «В работе»."
+                                    />
+                                    <Table
+                                        rowKey="provider_id"
+                                        size="small"
+                                        columns={reliabilityColumns}
+                                        dataSource={supplierReliability}
+                                        pagination={{ pageSize: 10, showSizeChanger: true }}
+                                        scroll={{ x: 1050 }}
+                                    />
+                                </Card>
+                            </div>
+                        ) },
+                        { key: 'prices', label: 'Прайсы', children: (
+                            <div className="dash-stack">
+                                <Card title="Состояние прайсов поставщиков" loading={pendingSections.includes('свежесть прайсов')}>
+                                    <Row gutter={[12, 12]}>
+                                        <Col xs={12} md={8} xl={4}>
+                                            <Card size="small">
+                                                <Statistic
+                                                    title="Активных источников"
+                                                    value={Number(pricelistHealth?.summary?.total_active || 0)}
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={12} md={8} xl={4}>
+                                            <Card size="small">
+                                                <Statistic
+                                                    title="Актуальны"
+                                                    value={Number(pricelistHealth?.summary?.fresh || 0)}
+                                                    valueStyle={{ color: '#16a34a' }}
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={12} md={8} xl={4}>
+                                            <Card size="small">
+                                                <Statistic
+                                                    title="Устарели"
+                                                    value={Number(pricelistHealth?.summary?.stale || 0)}
+                                                    valueStyle={{ color: '#dc2626' }}
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={12} md={8} xl={4}>
+                                            <Card size="small">
+                                                <Statistic
+                                                    title="Ждут проверки"
+                                                    value={Number(pricelistHealth?.summary?.pending_review || 0)}
+                                                    valueStyle={{ color: '#d97706' }}
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={12} md={8} xl={4}>
+                                            <Card size="small">
+                                                <Statistic
+                                                    title="Продлены"
+                                                    value={Number(pricelistHealth?.summary?.extended || 0)}
+                                                />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={12} md={8} xl={4}>
+                                            <Card size="small">
+                                                <Statistic
+                                                    title="Резкие скачки"
+                                                    value={trendLoading || trendLoadError ? '—' : sharpPricelistJumps}
+                                                    valueStyle={{ color: sharpPricelistJumps ? '#dc2626' : undefined }}
+                                                />
+                                            </Card>
+                                        </Col>
+                                    </Row>
+                                    {pricelistAttentionRows.length > 0 ? (
+                                        <Table
+                                            style={{ marginTop: 16 }}
+                                            rowKey="provider_config_id"
+                                            size="small"
+                                            pagination={{ pageSize: 8, showSizeChanger: false }}
+                                            dataSource={pricelistAttentionRows}
+                                            columns={[
+                                                {
+                                                    title: 'Поставщик / источник',
+                                                    key: 'source',
+                                                    render: (_, row) => (
+                                                        <Space direction="vertical" size={0}>
+                                                            <Text strong>{row.provider_name}</Text>
+                                                            <Text type="secondary">
+                                                                {row.provider_config_name || `Источник #${row.provider_config_id}`}
+                                                            </Text>
+                                                        </Space>
+                                                    ),
+                                                },
+                                                {
+                                                    title: 'Состояние',
+                                                    dataIndex: 'status',
+                                                    width: 180,
+                                                    render: (value) => {
+                                                        const meta = PRICELIST_HEALTH_META[value] || {};
+                                                        return <Tag color={meta.color}>{meta.label || value}</Tag>;
+                                                    },
+                                                },
+                                                {
+                                                    title: 'Последний прайс',
+                                                    key: 'latest',
+                                                    width: 180,
+                                                    render: (_, row) => (
+                                                        row.latest_pricelist_date
+                                                            ? `${formatShortDate(row.latest_pricelist_date)} · ${row.age_days} дн.`
+                                                            : '—'
+                                                    ),
+                                                },
+                                                {
+                                                    title: 'Что ожидает',
+                                                    key: 'pending',
+                                                    render: (_, row) => row.pending_review_filename || (
+                                                        row.stale_override_until
+                                                            ? `Разрешён до ${formatDateTime(row.stale_override_until)}`
+                                                            : 'Требуется решение администратора'
+                                                    ),
+                                                },
+                                            ]}
+                                        />
+                                    ) : (
+                                        <Alert
+                                            style={{ marginTop: 16 }}
+                                            type="success"
+                                            showIcon
+                                            message="Все активные источники прайсов в норме"
+                                        />
+                                    )}
+                                </Card>
 
-                <Card title="Надёжность поставщиков · последние 90 дней" loading={pendingSections.includes('надёжность поставщиков')}>
-                    <Alert
-                        type="info"
-                        showIcon
-                        style={{ marginBottom: 12 }}
-                        message="Денежное исполнение считается по стоимости полученного объёма относительно созревших к оценке заказов. Незавершённая сумма показана отдельно в колонке «В работе»."
-                    />
-                    <Table
-                        rowKey="provider_id"
-                        size="small"
-                        columns={reliabilityColumns}
-                        dataSource={supplierReliability}
-                        pagination={{ pageSize: 10, showSizeChanger: true }}
-                        scroll={{ x: 1050 }}
-                    />
-                </Card>
-
-                <Card title="Риск потерянных продаж · нет остатка при наличии спроса" loading={pendingSections.includes('контроль запасов')}>
-                    <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
-                        <Col xs={12} lg={6}>
-                            <Card size="small"><Statistic title="Дефицитных SKU" value={Number(inventoryControl?.summary?.out_of_stock_with_demand_skus || 0)} suffix="поз." /></Card>
-                        </Col>
-                        <Col xs={12} lg={6}>
-                            <Card size="small"><Statistic title="Уровень наличия" value={inventoryControl?.summary?.service_level_pct} precision={1} suffix="%" /></Card>
-                        </Col>
-                        <Col xs={24} lg={12}>
-                            <Alert
-                                type="warning"
-                                showIcon
-                                message="Потенциальная выручка — оценка по среднему спросу и текущей продажной цене, а не подтверждённая потеря."
-                            />
-                        </Col>
-                    </Row>
-                    <Table
-                        rowKey={(row) => row.autopart_id || row.oem_number}
-                        size="small"
-                        columns={lostDemandColumns}
-                        dataSource={lostDemandRows}
-                        pagination={{ pageSize: 10, showSizeChanger: false }}
-                        scroll={{ x: 1050 }}
-                    />
-                </Card>
-
-                <Card title="Состояние прайсов поставщиков" loading={pendingSections.includes('свежесть прайсов')}>
-                    <Row gutter={[12, 12]}>
-                        <Col xs={12} md={8} xl={4}>
-                            <Card size="small">
-                                <Statistic
-                                    title="Активных источников"
-                                    value={Number(pricelistHealth?.summary?.total_active || 0)}
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={12} md={8} xl={4}>
-                            <Card size="small">
-                                <Statistic
-                                    title="Актуальны"
-                                    value={Number(pricelistHealth?.summary?.fresh || 0)}
-                                    valueStyle={{ color: '#16a34a' }}
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={12} md={8} xl={4}>
-                            <Card size="small">
-                                <Statistic
-                                    title="Устарели"
-                                    value={Number(pricelistHealth?.summary?.stale || 0)}
-                                    valueStyle={{ color: '#dc2626' }}
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={12} md={8} xl={4}>
-                            <Card size="small">
-                                <Statistic
-                                    title="Ждут проверки"
-                                    value={Number(pricelistHealth?.summary?.pending_review || 0)}
-                                    valueStyle={{ color: '#d97706' }}
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={12} md={8} xl={4}>
-                            <Card size="small">
-                                <Statistic
-                                    title="Продлены"
-                                    value={Number(pricelistHealth?.summary?.extended || 0)}
-                                />
-                            </Card>
-                        </Col>
-                        <Col xs={12} md={8} xl={4}>
-                            <Card size="small">
-                                <Statistic
-                                    title="Резкие скачки"
-                                    value={trendLoading || trendLoadError ? '—' : sharpPricelistJumps}
-                                    valueStyle={{ color: sharpPricelistJumps ? '#dc2626' : undefined }}
-                                />
-                            </Card>
-                        </Col>
-                    </Row>
-                    {pricelistAttentionRows.length > 0 ? (
-                        <Table
-                            style={{ marginTop: 16 }}
-                            rowKey="provider_config_id"
-                            size="small"
-                            pagination={{ pageSize: 8, showSizeChanger: false }}
-                            dataSource={pricelistAttentionRows}
-                            columns={[
-                                {
-                                    title: 'Поставщик / источник',
-                                    key: 'source',
-                                    render: (_, row) => (
-                                        <Space direction="vertical" size={0}>
-                                            <Text strong>{row.provider_name}</Text>
-                                            <Text type="secondary">
-                                                {row.provider_config_name || `Источник #${row.provider_config_id}`}
-                                            </Text>
+                                <Card
+                                    title="Динамика прайсов поставщиков"
+                                    extra={(
+                                        <Space wrap>
+                                            <InputNumber min={7} max={365} value={days} onChange={(value) => setDays(Number(value || 30))} addonAfter="дней" />
+                                            <InputNumber min={3} max={12} value={pointsLimit} onChange={(value) => setPointsLimit(Number(value || 8))} addonAfter="загрузок" />
+                                            <Select mode="multiple" value={selectedProviderConfigIds} onChange={setSelectedProviderConfigIds} options={providerOptions} maxTagCount={2} style={{ minWidth: 320 }} placeholder="Поставщики" />
                                         </Space>
-                                    ),
-                                },
-                                {
-                                    title: 'Состояние',
-                                    dataIndex: 'status',
-                                    width: 180,
-                                    render: (value) => {
-                                        const meta = PRICELIST_HEALTH_META[value] || {};
-                                        return <Tag color={meta.color}>{meta.label || value}</Tag>;
-                                    },
-                                },
-                                {
-                                    title: 'Последний прайс',
-                                    key: 'latest',
-                                    width: 180,
-                                    render: (_, row) => (
-                                        row.latest_pricelist_date
-                                            ? `${formatShortDate(row.latest_pricelist_date)} · ${row.age_days} дн.`
-                                            : '—'
-                                    ),
-                                },
-                                {
-                                    title: 'Что ожидает',
-                                    key: 'pending',
-                                    render: (_, row) => row.pending_review_filename || (
-                                        row.stale_override_until
-                                            ? `Разрешён до ${formatDateTime(row.stale_override_until)}`
-                                            : 'Требуется решение администратора'
-                                    ),
-                                },
-                            ]}
-                        />
-                    ) : (
-                        <Alert
-                            style={{ marginTop: 16 }}
-                            type="success"
-                            showIcon
-                            message="Все активные источники прайсов в норме"
-                        />
-                    )}
-                </Card>
-
-                <Card
-                    title="Динамика прайсов поставщиков"
-                    extra={(
-                        <Space wrap>
-                            <InputNumber min={7} max={365} value={days} onChange={(value) => setDays(Number(value || 30))} addonAfter="дней" />
-                            <InputNumber min={3} max={12} value={pointsLimit} onChange={(value) => setPointsLimit(Number(value || 8))} addonAfter="загрузок" />
-                            <Select mode="multiple" value={selectedProviderConfigIds} onChange={setSelectedProviderConfigIds} options={providerOptions} maxTagCount={2} style={{ minWidth: 320 }} placeholder="Поставщики" />
-                        </Space>
-                    )}
-                >
-                    {trendLoadError ? (
-                        <Alert
-                            style={{ marginBottom: 16 }}
-                            type="error"
-                            showIcon
-                            message="История изменений не загрузилась"
-                            description={trendLoadError}
-                            action={(
-                                <Button size="small" onClick={() => void loadTrends()}>
-                                    Повторить
-                                </Button>
-                            )}
-                        />
-                    ) : null}
-                    <Table
-                        rowKey="provider_config_id"
-                        size="small"
-                        loading={trendLoading}
-                        columns={priceColumns}
-                        dataSource={visibleSeries}
-                        pagination={{ pageSize: 10, showSizeChanger: true }}
-                        scroll={{ x: 1320 }}
-                    />
-                </Card>
-
-                <Card title="Техническая устойчивость">
-                    <Row gutter={[16, 16]}>
-                        <Col xs={24} xl={12}>
-                            <Card size="small" title="Самые тяжёлые регламенты" loading={pendingSections.includes('журнал заданий')}>
-                                <Table rowKey="id" size="small" columns={traceColumns} dataSource={slowestSchedulerJobs} pagination={false} scroll={{ x: 800 }} />
-                            </Card>
-                        </Col>
-                        <Col xs={24} xl={12}>
-                            <Card size="small" title="Последние ошибки регламентов" loading={pendingSections.includes('ошибки заданий')}>
-                                <Table
-                                    rowKey="id"
-                                    size="small"
-                                    columns={[
-                                        ...traceColumns.slice(0, 3),
-                                        {
-                                            title: 'Ошибка',
-                                            key: 'error',
-                                            ellipsis: true,
-                                            render: (_, row) => formatSchedulerError(row),
-                                        },
-                                    ]}
-                                    dataSource={latestSchedulerErrors}
-                                    pagination={false}
-                                    scroll={{ x: 800 }}
-                                />
-                            </Card>
-                        </Col>
-                    </Row>
-                    <Card size="small" title="Самые медленные прайсы" loading={pendingSections.includes('журнал загрузок прайсов')} style={{ marginTop: 16 }}>
-                        <Table rowKey="id" size="small" columns={pricelistTraceColumns} dataSource={slowestPricelists} pagination={false} scroll={{ x: 900 }} />
-                    </Card>
-                </Card>
+                                    )}
+                                >
+                                    {trendLoadError ? (
+                                        <Alert
+                                            style={{ marginBottom: 16 }}
+                                            type="error"
+                                            showIcon
+                                            message="История изменений не загрузилась"
+                                            description={trendLoadError}
+                                            action={(
+                                                <Button size="small" onClick={() => void loadTrends()}>
+                                                    Повторить
+                                                </Button>
+                                            )}
+                                        />
+                                    ) : null}
+                                    <Table
+                                        rowKey="provider_config_id"
+                                        size="small"
+                                        loading={trendLoading}
+                                        columns={priceColumns}
+                                        dataSource={visibleSeries}
+                                        pagination={{ pageSize: 10, showSizeChanger: true }}
+                                        scroll={{ x: 1320 }}
+                                    />
+                                </Card>
+                            </div>
+                        ) },
+                        { key: 'system', label: 'Система', children: (
+                            <div className="dash-stack">
+                                <Card title="Техническая устойчивость">
+                                    <Row gutter={[16, 16]}>
+                                        <Col xs={24} xl={12}>
+                                            <Card size="small" title="Самые тяжёлые регламенты" loading={pendingSections.includes('журнал заданий')}>
+                                                <Table rowKey="id" size="small" columns={traceColumns} dataSource={slowestSchedulerJobs} pagination={false} scroll={{ x: 800 }} />
+                                            </Card>
+                                        </Col>
+                                        <Col xs={24} xl={12}>
+                                            <Card size="small" title="Последние ошибки регламентов" loading={pendingSections.includes('ошибки заданий')}>
+                                                <Table
+                                                    rowKey="id"
+                                                    size="small"
+                                                    columns={[
+                                                        ...traceColumns.slice(0, 3),
+                                                        {
+                                                            title: 'Ошибка',
+                                                            key: 'error',
+                                                            ellipsis: true,
+                                                            render: (_, row) => formatSchedulerError(row),
+                                                        },
+                                                    ]}
+                                                    dataSource={latestSchedulerErrors}
+                                                    pagination={false}
+                                                    scroll={{ x: 800 }}
+                                                />
+                                            </Card>
+                                        </Col>
+                                    </Row>
+                                    <Card size="small" title="Самые медленные прайсы" loading={pendingSections.includes('журнал загрузок прайсов')} style={{ marginTop: 16 }}>
+                                        <Table rowKey="id" size="small" columns={pricelistTraceColumns} dataSource={slowestPricelists} pagination={false} scroll={{ x: 900 }} />
+                                    </Card>
+                                </Card>
+                            </div>
+                        ) },
+                    ]}
+                />
             </Space>
         </div>
     );

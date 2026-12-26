@@ -1,0 +1,127 @@
+.ukd {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 24px;
+    container-type: inline-size;
+}
+
+.ukd-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    padding: 14px 18px;
+    border: 1px solid #e6e9ef;
+    border-radius: 14px;
+    background: linear-gradient(120deg, #eef4ff 0%, #fff 55%);
+}
+
+.ukd-hero__text {
+    flex: 1 1 320px;
+    min-width: 0;
+}
+
+.ukd-hero h3.ant-typography {
+    margin: 0;
+}
+
+.ukd-hero__stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ukd-stat {
+    min-width: 104px;
+    padding: 6px 14px;
+    border: 1px solid #e6e9ef;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.ukd-stat strong {
+    display: block;
+    font-size: 22px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+
+.ukd-stat span {
+    color: #7a828e;
+    font-size: 12px;
+}
+
+.ukd-help summary {
+    color: #1668dc;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.ukd-help p {
+    max-width: 760px;
+    margin: 6px 0 0;
+    color: #5b6372;
+}
+
+.ukd .ant-card {
+    border-radius: 14px;
+}
+
+.ukd-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 10px 14px;
+    margin-bottom: 16px;
+}
+
+.ukd-field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.ukd-field > span {
+    color: #7a828e;
+    font-size: 12px;
+}
+
+.ukd-field .ant-picker,
+.ukd-field .ant-select {
+    width: 100%;
+}
+
+.ukd-field--wide {
+    grid-column: span 2;
+}
+
+.ukd-changed > td {
+    background: #fff8e6 !important;
+}
+
+.ukd-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #e6e9ef;
+}
+
+.ukd-total {
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+}
+
+.ukd-total .is-down { color: #d9363e; }
+.ukd-total .is-up { color: #2f9e44; }
+
+@container (max-width: 560px) {
+    .ukd-field--wide {
+        grid-column: span 1;
+    }
+}
