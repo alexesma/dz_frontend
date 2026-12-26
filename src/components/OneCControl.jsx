@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-    Alert, Button, Card, Col, Collapse, Input, Modal, Popconfirm, Row, Segmented,
-    Select, Space, Statistic, Table, Tag, Typography, message,
+    Alert, Button, Collapse, Empty, Input, Modal, Pagination, Popconfirm, Segmented,
+    Select, Spin, Tag, Typography, message,
 } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -17,6 +17,7 @@ import {
 import { describeApiError } from '../utils/apiError';
 import OneCExchangeTroubleshooter from './OneCExchangeTroubleshooter';
 import OpenInOneC from './OpenInOneC';
+import './OneCControl.css';
 
 const { Text, Paragraph } = Typography;
 
@@ -30,16 +31,20 @@ const TYPES = {
     stock_document: ['Складской документ', (id) => `/warehouse/stock-documents/${id}`],
 };
 
+const PAGE_SIZE = 20;
+const isSevere = (row) => ['posting', 'unconfirmed'].includes(row.category);
 const when = (value) => (value ? dayjs(value).format('DD.MM.YYYY HH:mm') : '—');
 
 function DocumentLink({ row }) {
     const [label, path] = TYPES[row.entity_type] || [row.entity_type];
     const text = `${label} № ${row.document_number || row.ed_unf_number || row.entity_id}`;
-    return path ? <Link to={path(row.entity_id)}>{text}</Link> : <Text>{text}</Text>;
+    return path
+        ? <Link className="occ-doc__title" to={path(row.entity_id)}>{text}</Link>
+        : <span className="occ-doc__title">{text}</span>;
 }
 
 function Party({ row }) {
-    if (!row.party_id) return <Text type="secondary">—</Text>;
+    if (!row.party_id) return null;
     const base = row.party_role === 'customer' ? 'customers' : 'providers';
     return <Link to={`/${base}/${row.party_id}/edit`}>{row.party_name || `№${row.party_id}`}</Link>;
 }
@@ -54,6 +59,7 @@ export default function OneCControl() {
     const [details, setDetails] = useState(null);
     const [excluding, setExcluding] = useState(null);
     const [reason, setReason] = useState('');
+    const [page, setPage] = useState(1);
 
     const load = useCallback(async (silent = false) => {
         if (!silent) setLoading(true);
@@ -126,140 +132,123 @@ export default function OneCControl() {
         };
     }
 
-    const documentColumns = [
-        {
-            title: 'Документ',
-            key: 'document',
-            width: 250,
-            render: (_, row) => (
-                <Space direction="vertical" size={0}>
-                    <DocumentLink row={row} />
-                    <Text type="secondary">от {when(row.created_at)}</Text>
-                </Space>
-            ),
-        },
-        { title: 'Контрагент', key: 'party', width: 220, render: (_, row) => <Party row={row} /> },
-    ];
+    const source = view === 'problems' ? shown : data?.[view] || [];
+    const lastPage = Math.max(1, Math.ceil(source.length / PAGE_SIZE));
+    const current = Math.min(page, lastPage);
+    const rows = source.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+    const show = (next) => { setView(next); setPage(1); };
 
-    const problemColumns = [
-        ...documentColumns,
-        {
-            title: 'Что случилось и что сделать',
-            key: 'problem',
-            render: (_, row) => (
-                <Space direction="vertical" size={2} style={{ width: '100%' }}>
-                    <Tag color={['posting', 'unconfirmed'].includes(row.category) ? 'red' : 'orange'}>
-                        {row.title}
-                    </Tag>
-                    <Text>{row.advice}</Text>
-                    {row.auto_retry && (
-                        <Text type="secondary">Проведение повторяется автоматически каждые несколько минут.</Text>
-                    )}
-                    {row.ed_last_error && (
-                        <Paragraph type="secondary" style={{ margin: 0 }}
-                            ellipsis={{ rows: 1, expandable: true, symbol: 'показать всё' }}>
-                            Сообщение: {row.ed_last_error}
-                        </Paragraph>
-                    )}
-                </Space>
-            ),
-        },
-        {
-            title: 'Действия',
-            key: 'actions',
-            width: 210,
-            render: (_, row) => (
-                <Space direction="vertical" size={4}>
-                    {row.actions.includes('retry') && (
-                        <Button type="primary" size="small" loading={busy === row.id}
-                            onClick={() => retry(row.id)}>Исправил — повторить</Button>
-                    )}
-                    {row.actions.includes('resend') && (
-                        <Popconfirm title="Отправить этот документ в 1С ещё раз?"
-                            okText="Отправить" cancelText="Отмена" onConfirm={() => resend(row.id)}>
-                            <Button type="primary" size="small" loading={busy === row.id}>
-                                Отправить ещё раз
-                            </Button>
-                        </Popconfirm>
-                    )}
-                    {row.ed_unf_number && (
-                        <OpenInOneC size="small" type={row.entity_type} id={row.entity_id} />
-                    )}
-                    <Button size="small" onClick={() => setDetails(row)}>Подробнее</Button>
-                    {row.actions.includes('exclude') && (
-                        <Button size="small" type="link" style={{ padding: 0 }}
-                            onClick={() => { setExcluding(row); setReason(''); }}>
-                            Убрать из списка
-                        </Button>
-                    )}
-                </Space>
-            ),
-        },
-    ];
+    const problemBody = (row) => (
+        <>
+            <div className="occ-row__headline">
+                <Tag color={isSevere(row) ? 'red' : 'orange'}>{row.title}</Tag>
+                <span>{row.advice}</span>
+            </div>
+            {row.auto_retry && (
+                <div className="occ-muted">Проведение повторяется автоматически каждые несколько минут.</div>
+            )}
+            {row.ed_last_error && (
+                <Paragraph className="occ-muted occ-row__message"
+                    ellipsis={{ rows: 1, expandable: true, symbol: 'показать всё' }}>
+                    Сообщение: {row.ed_last_error}
+                </Paragraph>
+            )}
+        </>
+    );
 
-    const waitingColumns = [
-        ...documentColumns,
-        {
-            title: 'Состояние',
-            key: 'state',
-            render: (_, row) => (row.ed_sent_at
-                ? `Передан ${when(row.ed_sent_at)}, ждём проведения`
-                : 'В очереди на отправку'),
-        },
-    ];
-
-    const excludedColumns = [
-        ...documentColumns,
-        { title: 'Почему убран', dataIndex: 'ed_exclusion_reason', key: 'reason' },
-        {
-            title: '',
-            key: 'restore',
-            width: 140,
-            render: (_, row) => (
-                <Popconfirm title="Вернуть документ в обмен?" okText="Вернуть" cancelText="Отмена"
-                    onConfirm={() => act(row.id, () => restoreOneCEnterpriseEvent(row.id),
-                        () => 'Документ возвращён в обмен', 'Не удалось вернуть')}>
-                    <Button size="small" loading={busy === row.id}>Вернуть</Button>
+    const problemActions = (row) => (
+        <>
+            {row.actions.includes('retry') && (
+                <Button type="primary" size="small" loading={busy === row.id}
+                    onClick={() => retry(row.id)}>Исправил — повторить</Button>
+            )}
+            {row.actions.includes('resend') && (
+                <Popconfirm title="Отправить этот документ в 1С ещё раз?"
+                    okText="Отправить" cancelText="Отмена" onConfirm={() => resend(row.id)}>
+                    <Button type="primary" size="small" loading={busy === row.id}>
+                        Отправить ещё раз
+                    </Button>
                 </Popconfirm>
-            ),
-        },
+            )}
+            {row.ed_unf_number && (
+                <OpenInOneC size="small" type={row.entity_type} id={row.entity_id} />
+            )}
+            <Button size="small" onClick={() => setDetails(row)}>Подробнее</Button>
+            {row.actions.includes('exclude') && (
+                <Button size="small" type="link"
+                    onClick={() => { setExcluding(row); setReason(''); }}>
+                    Убрать из списка
+                </Button>
+            )}
+        </>
+    );
+
+    const bodyOf = {
+        problems: problemBody,
+        waiting: (row) => (
+            <div className="occ-muted">
+                {row.ed_sent_at
+                    ? `Передан ${when(row.ed_sent_at)}, ждём проведения`
+                    : 'В очереди на отправку'}
+            </div>
+        ),
+        excluded: (row) => <div className="occ-muted">{row.ed_exclusion_reason}</div>,
+    }[view];
+
+    const actionsOf = {
+        problems: problemActions,
+        waiting: () => null,
+        excluded: (row) => (
+            <Popconfirm title="Вернуть документ в обмен?" okText="Вернуть" cancelText="Отмена"
+                onConfirm={() => act(row.id, () => restoreOneCEnterpriseEvent(row.id),
+                    () => 'Документ возвращён в обмен', 'Не удалось вернуть')}>
+                <Button size="small" loading={busy === row.id}>Вернуть</Button>
+            </Popconfirm>
+        ),
+    }[view];
+
+    const stats = [
+        ['problems', 'Нужно исправить', counts.problems, counts.problems ? 'bad' : 'good'],
+        ['waiting', 'В пути', counts.waiting, 'plain'],
+        [null, 'Проведено сегодня', counts.done_today, 'good'],
     ];
 
     return (
-        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        <div className="occ">
             {error && <Alert showIcon type="error" message={error} />}
-            {data && <Alert showIcon type={state.type} message={state.message}
-                description={state.description} />}
-            <Row gutter={[12, 12]}>
-                <Col xs={24} sm={8}>
-                    <Card size="small">
-                        <Statistic title="Нужно исправить" value={counts.problems ?? '—'}
-                            valueStyle={counts.problems ? { color: '#cf1322' } : undefined} />
-                    </Card>
-                </Col>
-                <Col xs={24} sm={8}>
-                    <Card size="small">
-                        <Statistic title="Сейчас в пути" value={counts.waiting ?? '—'} />
-                    </Card>
-                </Col>
-                <Col xs={24} sm={8}>
-                    <Card size="small">
-                        <Statistic title="Проведено в 1С сегодня" value={counts.done_today ?? '—'}
-                            valueStyle={{ color: '#389e0d' }} />
-                    </Card>
-                </Col>
-            </Row>
-            <Card size="small">
-                <Space wrap style={{ marginBottom: 12, width: '100%' }}>
-                    <Segmented value={view} onChange={setView} options={[
-                        { value: 'problems', label: `Нужно исправить (${counts.problems ?? 0})` },
-                        { value: 'waiting', label: `В пути (${counts.waiting ?? 0})` },
-                        { value: 'excluded', label: `Убранные (${counts.excluded ?? 0})` },
+            <div className={`occ-hero occ-hero--${data ? state.type : 'loading'}`}>
+                <div className="occ-hero__status">
+                    <span className="occ-hero__dot" />
+                    <div>
+                        <div className="occ-hero__title">{data ? state.message : 'Проверяем обмен…'}</div>
+                        {state.description && <div className="occ-muted">{state.description}</div>}
+                    </div>
+                </div>
+                <div className="occ-hero__stats">
+                    {stats.map(([target, label, value, tone]) => (
+                        <button type="button" key={label} disabled={!target}
+                            className={`occ-stat occ-stat--${tone}`} onClick={() => show(target)}>
+                            <span className="occ-stat__value">{value ?? '—'}</span>
+                            <span className="occ-stat__label">{label}</span>
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            <div className="occ-toolbar">
+                <div className="occ-toolbar__views">
+                    <Segmented value={view} onChange={show} options={[
+                        { value: 'problems', label: `Исправить · ${counts.problems ?? 0}` },
+                        { value: 'waiting', label: `В пути · ${counts.waiting ?? 0}` },
+                        { value: 'excluded', label: `Убранные · ${counts.excluded ?? 0}` },
                     ]} />
-                    {view === 'problems' && categories.length > 1 && (
-                        <Select allowClear placeholder="Все причины" style={{ width: 300 }}
-                            value={category} onChange={setCategory} options={categories} />
-                    )}
+                </div>
+                {view === 'problems' && categories.length > 1 && (
+                    <Select allowClear placeholder="Все причины" className="occ-toolbar__filter"
+                        value={category} onChange={(value) => { setCategory(value); setPage(1); }}
+                        options={categories} />
+                )}
+                <div className="occ-toolbar__buttons">
                     {view === 'problems' && problems.some((row) => row.actions.includes('retry')) && (
                         <Button loading={busy === 'all'} onClick={() => act('all', retryOneCEnterpriseErrors,
                             (result) => `Проверено ${result.checked || 0}: исправлено ${result.requeued || 0}, ещё с ошибкой ${result.still_blocked || 0}`,
@@ -270,14 +259,33 @@ export default function OneCControl() {
                     <Button icon={<ReloadOutlined />} loading={loading} onClick={() => load()}>
                         Обновить
                     </Button>
-                </Space>
-                <Table rowKey="id" size="small" loading={loading && !data}
-                    scroll={{ x: 900 }}
-                    columns={{ problems: problemColumns, waiting: waitingColumns, excluded: excludedColumns }[view]}
-                    dataSource={view === 'problems' ? shown : data?.[view] || []}
-                    pagination={{ pageSize: 20, hideOnSinglePage: true }}
-                    locale={{ emptyText: view === 'problems' ? 'Всё проведено, исправлять нечего' : 'Пусто' }} />
-            </Card>
+                </div>
+            </div>
+
+            <Spin spinning={loading && !data}>
+                <div className="occ-list">
+                    {rows.map((row) => (
+                        <div key={row.id} className={`occ-row occ-row--${view === 'problems'
+                            ? (isSevere(row) ? 'bad' : 'warn') : 'plain'}`}>
+                            <div className="occ-doc">
+                                <DocumentLink row={row} />
+                                <Party row={row} />
+                                <span className="occ-muted">от {when(row.created_at)}</span>
+                            </div>
+                            <div className="occ-row__body">{bodyOf(row)}</div>
+                            <div className="occ-row__actions">{actionsOf(row)}</div>
+                        </div>
+                    ))}
+                    {!rows.length && (
+                        <Empty className="occ-empty" image={Empty.PRESENTED_IMAGE_SIMPLE}
+                            description={view === 'problems' ? 'Всё проведено, исправлять нечего' : 'Пусто'} />
+                    )}
+                </div>
+            </Spin>
+            {source.length > PAGE_SIZE && (
+                <Pagination size="small" current={current} pageSize={PAGE_SIZE} total={source.length}
+                    showSizeChanger={false} onChange={setPage} />
+            )}
             <Collapse size="small" items={[{
                 key: 'help',
                 label: 'Как исправлять ошибки',
@@ -305,6 +313,6 @@ export default function OneCControl() {
                     onChange={(event) => setReason(event.target.value)}
                     placeholder="Причина, например: уже заведён в 1С вручную" />
             </Modal>
-        </Space>
+        </div>
     );
 }

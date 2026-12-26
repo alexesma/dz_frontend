@@ -11,6 +11,7 @@ import {
     postSupplierReceiptCorrection,
     updateSupplierReceiptCorrection,
 } from '../api/customerOrders';
+import OneCCorrectionState from './OneCCorrectionState';
 
 const { Title, Text } = Typography;
 const errorText = (error) => error?.response?.data?.detail || 'Не удалось выполнить действие';
@@ -25,6 +26,8 @@ export default function SupplierReceiptCorrectionsPage() {
     const [documentDate, setDocumentDate] = useState(null);
     const [comment, setComment] = useState('');
     const [quantities, setQuantities] = useState({});
+    const [prices, setPrices] = useState({});
+    const [basePrices, setBasePrices] = useState({});
     const [busy, setBusy] = useState(false);
     const [searchParams] = useSearchParams();
     const linkedReceipt = Number(searchParams.get('receiptId')) || null;
@@ -42,7 +45,7 @@ export default function SupplierReceiptCorrectionsPage() {
 
     const openReceipt = useCallback(async (id, correction = null) => {
         setReceiptId(id);
-        if (!id) { setReceipt(null); setQuantities({}); return; }
+        if (!id) { setReceipt(null); setQuantities({}); setPrices({}); setBasePrices({}); return; }
         try {
             const response = await getSupplierReceipt(id);
             const row = response.data;
@@ -57,6 +60,17 @@ export default function SupplierReceiptCorrectionsPage() {
                     .reduce((sum, entry) => sum + Number(entry.quantity_delta || 0), 0);
                 return [item.id, corrected[item.id] ?? Math.max(0, Number(item.received_quantity || 0) - delta)];
             })));
+            const priceNow = Object.fromEntries((row.items || []).map((item) => {
+                const last = prior.flatMap((entry) => entry.items || []).find(
+                    (entry) => Number(entry.receipt_item_id) === Number(item.id) && entry.price_after != null,
+                );
+                return [item.id, Number(last?.price_after ?? item.price ?? 0)];
+            }));
+            const draft = Object.fromEntries((correction?.items || [])
+                .filter((item) => item.price_after != null)
+                .map((item) => [item.receipt_item_id, Number(item.price_after)]));
+            setBasePrices(priceNow);
+            setPrices({ ...priceNow, ...draft });
         } catch (error) {
             message.error(errorText(error));
         }
@@ -93,6 +107,8 @@ export default function SupplierReceiptCorrectionsPage() {
         setDocumentDate(null);
         setComment('');
         setQuantities({});
+        setPrices({});
+        setBasePrices({});
     };
 
     const selectedReceipt = useMemo(() => receipts.find((row) => Number(row.id) === Number(receiptId)), [receipts, receiptId]);
@@ -112,12 +128,23 @@ export default function SupplierReceiptCorrectionsPage() {
             message.error(errorText(error));
         }
     };
-    const changedItems = (receipt?.items || []).filter((item) => Number(quantities[item.id]) < Number(item.received_quantity || 0))
-        .map((item) => ({ receipt_item_id: item.id, quantity_after: Number(quantities[item.id]) }));
+    const currentQuantity = (item) => Math.max(0, Number(item.received_quantity || 0) - corrections
+        .filter((entry) => entry.status === 'posted' && Number(entry.receipt_id) === Number(receiptId))
+        .flatMap((entry) => entry.items || [])
+        .filter((entry) => Number(entry.receipt_item_id) === Number(item.id))
+        .reduce((sum, entry) => sum + Number(entry.quantity_delta || 0), 0));
+    const changedItems = (receipt?.items || []).filter((item) => (
+        quantities[item.id] != null && (Number(quantities[item.id]) !== currentQuantity(item)
+            || Number(prices[item.id]) !== Number(basePrices[item.id]))
+    )).map((item) => ({
+        receipt_item_id: item.id,
+        quantity_after: Number(quantities[item.id]),
+        price_after: Number(prices[item.id]) > 0 ? Number(prices[item.id]) : null,
+    }));
 
     const save = async (postNow = false) => {
         if (!receiptId) { message.warning('Выберите исходный приход'); return; }
-        if (!changedItems.length) { message.warning('Уменьшите количество хотя бы в одной строке'); return; }
+        if (!changedItems.length) { message.warning('Измените количество или цену хотя бы в одной строке'); return; }
         setBusy(true);
         try {
             const payload = {
@@ -157,7 +184,7 @@ export default function SupplierReceiptCorrectionsPage() {
 
     return <div style={{ padding: 24 }}>
         <Title level={3}>Корректировки поступлений (КСФ/УКД)</Title>
-        <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Письмо или документ из Диадока создаёт черновик. Сопоставьте его с исходным приходом, укажите итоговое количество по исправленным строкам и проведите после проверки. Исходный приход сохраняется." />
+        <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Письмо или документ из Диадока создаёт черновик. Сопоставьте его с исходным приходом, укажите итоговое количество и цену по исправленным строкам и проведите после проверки. Исходный приход сохраняется, остаток склада меняется, корректировка уходит в 1С." />
         <Card title="Полученные и созданные КСФ" style={{ marginBottom: 16 }} extra={<Button onClick={startManual}>Новая вручную</Button>}>
             <Table rowKey="id" size="small" dataSource={corrections} pagination={{ pageSize: 10 }}
                 columns={[
@@ -166,6 +193,7 @@ export default function SupplierReceiptCorrectionsPage() {
                     { title: 'Поставщик', dataIndex: 'provider_id' },
                     { title: 'Приход', dataIndex: 'receipt_id', render: (value) => value ? <Link to={`/documents/incoming?openId=${value}`}>#{value}</Link> : 'Не сопоставлен' },
                     { title: 'Состояние', dataIndex: 'status', render: (value) => <Tag color={value === 'posted' ? 'green' : 'orange'}>{value === 'posted' ? 'Проведена' : 'Проверить'}</Tag> },
+                    { title: '1С', render: (_, row) => <OneCCorrectionState row={row} /> },
                     { title: '', render: (_, row) => <Button size="small" onClick={() => openCorrection(row)}>{row.status === 'posted' ? 'Просмотр' : 'Обработать'}</Button> },
                 ]} />
         </Card>
@@ -191,7 +219,9 @@ export default function SupplierReceiptCorrectionsPage() {
                         { title: 'Артикул', dataIndex: 'oem_number' },
                         { title: 'Бренд', dataIndex: 'brand_name' },
                         { title: 'В исходном приходе', dataIndex: 'received_quantity' },
-                        { title: 'Итог по КСФ', render: (_, row) => <InputNumber min={0} max={Number(row.received_quantity || 0)} value={quantities[row.id]} disabled={selected?.status === 'posted'} onChange={(value) => setQuantities((previous) => ({ ...previous, [row.id]: value }))} /> },
+                        { title: 'Итог по КСФ', render: (_, row) => <InputNumber min={0} value={quantities[row.id]} disabled={selected?.status === 'posted'} onChange={(value) => setQuantities((previous) => ({ ...previous, [row.id]: value }))} /> },
+                        { title: 'Цена в приходе', dataIndex: 'price' },
+                        { title: 'Цена по КСФ, с НДС', render: (_, row) => <InputNumber min={0.01} precision={2} value={prices[row.id]} disabled={selected?.status === 'posted'} onChange={(value) => setPrices((previous) => ({ ...previous, [row.id]: value }))} /> },
                     ]} />
                 {selected?.status !== 'posted' && <Space style={{ marginTop: 16 }}>
                     <Button disabled={busy} onClick={() => save(false)}>Сохранить черновик</Button>

@@ -15,6 +15,7 @@ import {
     createDiadocOutboundDocumentFromShipmentCorrection,
     getDiadocShipmentCorrectionReadiness, listDiadocOutboundDocuments,
 } from '../api/diadoc';
+import OneCCorrectionState from './OneCCorrectionState';
 import { usePrintDelivery } from '../utils/usePrintDelivery';
 
 const { Title, Text } = Typography;
@@ -93,6 +94,16 @@ export default function ShipmentCorrectionsPage() {
         if (initialShipmentId) loadShipment(initialShipmentId).catch((error) => message.error(errorText(error)));
         else refresh().catch((error) => message.error(errorText(error)));
     }, [initialShipmentId, loadShipment, refresh, searchShipments]);
+
+    const waiting = corrections.some((row) => row.one_c_status === 'pending');
+    useEffect(() => {
+        if (!waiting) return undefined;
+        const timer = setInterval(async () => {
+            const rows = await refresh(shipment?.id).catch(() => null);
+            if (rows) setSelected((current) => rows.find((row) => row.id === current?.id) || current);
+        }, 5000);
+        return () => clearInterval(timer);
+    }, [waiting, refresh, shipment?.id]);
 
     const currentValues = useMemo(() => {
         const result = Object.fromEntries((shipment?.items || []).map((row) => [
@@ -205,7 +216,7 @@ export default function ShipmentCorrectionsPage() {
         <Title level={3}>Корректировки реализаций — УКД</Title>
         <Alert showIcon type="info" style={{ marginBottom: 16 }}
             message="Укажите согласованное изменение количества или цены по проведённой реализации с НДС 22%. Исходный документ и складские остатки сохраняются."
-            description="Основание изменения обязательно. После проведения создаётся событие обмена с 1С; формализованный УКД создаётся в Диадоке отдельно." />
+            description="Основание изменения обязательно. После проведения корректировка уходит в 1С и получает оттуда номер (обычно меньше минуты); формализованный УКД создаётся в Диадоке отдельно." />
         <Card title="Документы" style={{ marginBottom: 16 }} extra={<Button onClick={startNew}>Новая корректировка</Button>}>
             <Table rowKey="id" size="small" dataSource={corrections} pagination={{ pageSize: 10 }}
                 columns={[
@@ -213,7 +224,7 @@ export default function ShipmentCorrectionsPage() {
                     { title: 'Реализация', dataIndex: 'shipment_number', render: (value, row) => <Link to={`/warehouse/shipments/${row.shipment_id}`}>#{value || row.shipment_id}</Link> },
                     { title: 'Дата', dataIndex: 'doc_date', render: (value) => dayjs(value).format('DD.MM.YYYY') },
                     { title: 'Статус', dataIndex: 'status', render: (value) => <Tag color={value === 'posted' ? 'green' : 'orange'}>{value === 'posted' ? 'Проведена' : 'Черновик'}</Tag> },
-                    { title: '1С', dataIndex: 'sync_status', render: (value) => <Tag>{value}</Tag> },
+                    { title: '1С', render: (_, row) => <OneCCorrectionState row={row} /> },
                     { title: 'Диадок', dataIndex: 'diadoc_outgoing_document_id', render: (value) => value ? <Link to="/documents/diadoc">УКД #{value}</Link> : '—' },
                     { title: '', render: (_, row) => <Button size="small" onClick={() => openCorrection(row).catch((error) => message.error(errorText(error)))}>Открыть</Button> },
                 ]} />
@@ -228,7 +239,7 @@ export default function ShipmentCorrectionsPage() {
             </Space>
             {shipment && <>
                 <Space wrap style={{ marginBottom: 16 }}>
-                    <Input placeholder="Номер УКД (авто)" title="Оставьте пустым — номер собственной серии присвоится при проведении" style={{ width: 170 }} value={form.doc_number} disabled={!editable}
+                    <Input placeholder="Номер УКД (авто)" title="Оставьте пустым — номер присвоит 1С после проведения" style={{ width: 170 }} value={form.doc_number} disabled={!editable}
                         onChange={(event) => setForm((old) => ({ ...old, doc_number: event.target.value }))} />
                     <DatePicker value={dayjs(form.doc_date)} disabled={!editable}
                         onChange={(value) => setForm((old) => ({ ...old, doc_date: value?.format('YYYY-MM-DD') || '' }))} />
@@ -277,7 +288,7 @@ export default function ShipmentCorrectionsPage() {
                         <Button onClick={() => print(true)}>Печатная форма Диадока (PDF)</Button>}
                 </Space>
                 <div style={{ marginTop: 12 }}><Text type="secondary">
-                    При уменьшении количества проверьте отдельно, где находится товар: УКД не создаёт складской приход.
+                    При уменьшении количества проверьте отдельно, где находится товар: у нас УКД не создаёт складской приход, а в 1С уменьшенное количество возвращается на склад.
                 </Text></div>
             </>}
         </Card>

@@ -772,7 +772,7 @@ const OneCExchangePage = () => {
                     )}
                     <Alert showIcon type={enterpriseAutoStatus?.config?.enabled ? 'info' : 'warning'}
                         message={enterpriseAutoStatus?.config?.enabled ? 'Автоотправка EnterpriseData включена' : 'Автоотправка EnterpriseData выключена до подготовки истории'}
-                        description="Подтверждение чтения сообщения не означает проведения документа в УНФ. Исторические остатки и документы переносятся отдельно; корректировки реализации эта УНФ через FTP не принимает." />
+                        description="Подтверждение чтения сообщения не означает проведения документа в УНФ. Исторические остатки и документы переносятся отдельно; корректировки реализаций и поступлений уходят через OData." />
                     <Descriptions size="small" column={1} style={{ marginTop: 16 }}
                         items={[
                             { key: 'auto', label: 'Автоотправка', children: enterpriseAutoStatus?.config?.enabled ? 'Включена' : 'Выключена' },
@@ -1167,7 +1167,7 @@ const OneCExchangePage = () => {
                 <Card title="Очередь JSON API и техническая история обмена">
                     <Alert showIcon type="info" style={{ marginBottom: 16 }}
                         message="Событие в очереди ещё не означает загрузку в УНФ"
-                        description="Очередь JSON работает отдельно от штатной синхронизации. Реализации, заказы и поступления проверяем через EnterpriseData; корректировки через этот узел УНФ не принимаются." />
+                        description="Очередь JSON работает отдельно от штатной синхронизации. Корректировки уходят в УНФ через OData, их номера видны на страницах корректировок." />
                     <Tabs
                         items={[
                             {
