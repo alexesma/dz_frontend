@@ -958,6 +958,8 @@ const Dashboard = () => {
             customer_sum: 0,
             supplier_order_count: 0,
             supplier_qty: 0,
+            customer_supplier_qty: 0,
+            supplier_client_qty: 0,
         };
         prevRows.forEach((row) => {
             totals.customer_order_count += Number(row.customer_order_count || 0);
@@ -965,9 +967,11 @@ const Dashboard = () => {
             totals.customer_sum += Number(row.customer_sum || 0);
             totals.supplier_order_count += Number(row.supplier_order_count || 0);
             totals.supplier_qty += Number(row.supplier_qty || 0);
+            totals.customer_supplier_qty += Number(row.customer_supplier_qty || 0);
+            totals.supplier_client_qty += Number(row.supplier_client_qty || 0);
         });
-        totals.purchase_coverage_pct = totals.customer_qty > 0
-            ? (totals.supplier_qty / totals.customer_qty) * 100
+        totals.purchase_coverage_pct = totals.customer_supplier_qty > 0
+            ? (totals.supplier_client_qty / totals.customer_supplier_qty) * 100
             : null;
         return totals;
     }, [orderCompareDaily]);
@@ -1828,7 +1832,7 @@ const Dashboard = () => {
         { tab: 'watch', label: 'Цена достигнута', value: `${reachedWatchItems.length} из ${sortedWatchItems.length}`, tone: reachedWatchItems.length ? 'is-good' : '' },
         { tab: 'orders', label: 'Спрос клиентов за 14 дней', value: formatMoney(orderSummary.customer_sum || 0) },
         { tab: 'margin', label: 'Расчётная прибыль за 30 дней', value: formatMoney(profitAnalytics.totals.grossProfit), tone: profitAnalytics.totals.grossProfit < 0 ? 'is-bad' : 'is-good' },
-        { tab: 'stock', label: 'Стоимость склада', value: formatMoney(inventoryControl?.summary?.stock_value || 0) },
+        { tab: 'stock', label: 'Склад по ценам прайса', value: formatMoney(inventoryControl?.summary?.stock_value || 0) },
         { tab: 'stock', label: 'Дефицитных SKU', value: formatNumber(deficitSkus), tone: deficitSkus ? 'is-warn' : 'is-good' },
         { tab: 'prices', label: 'Устаревших прайсов', value: formatNumber(staleSources), tone: staleSources ? 'is-bad' : 'is-good' },
     ];
@@ -1999,7 +2003,7 @@ const Dashboard = () => {
                                         <Col xs={12} lg={6}>
                                             <Card size="small">
                                                 <NullableStatistic
-                                                    title="Покрытие адресуемого спроса закупкой"
+                                                    title="Закуплено под заказы клиентов"
                                                     value={orderSummary.purchase_coverage_pct}
                                                     precision={1}
                                                     suffix="%"
@@ -2010,6 +2014,10 @@ const Dashboard = () => {
                                                     mode="pp"
                                                     label="к пред. 14 дням"
                                                 />
+                                                <Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
+                                                    {formatNumber(orderSummary.supplier_client_qty || 0)} из {formatNumber(orderSummary.customer_supplier_qty || 0)} шт., заказанных у поставщиков под клиентов.
+                                                    {' '}Ещё {formatNumber((orderSummary.supplier_qty || 0) - (orderSummary.supplier_client_qty || 0))} шт. куплено на склад.
+                                                </Text>
                                             </Card>
                                         </Col>
                                     </Row>
@@ -2285,7 +2293,7 @@ const Dashboard = () => {
                                     )}
                                     <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
                                         <Col xs={12} lg={6}>
-                                            <Card size="small"><Statistic title="Стоимость склада" value={Number(inventoryControl?.summary?.stock_value || 0)} precision={0} suffix="руб." /></Card>
+                                            <Card size="small"><Statistic title="Склад по ценам прайса" value={Number(inventoryControl?.summary?.stock_value || 0)} precision={0} suffix="руб." /></Card>
                                         </Col>
                                         <Col xs={12} lg={6}>
                                             <Card size="small"><Statistic title="Мёртвый запас" value={Number(inventoryControl?.summary?.dead_stock_value || 0)} precision={0} suffix="руб." valueStyle={{ color: '#cf1322' }} /></Card>
