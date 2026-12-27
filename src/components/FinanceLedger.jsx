@@ -328,6 +328,12 @@ export const ProfitTab = ({ companyId, companies, accounts, reloadCompanies }) =
                         <Space direction="vertical" size={2}>
                             <Text>Возвраты: {rub(row.returns)}</Text>
                             <Text>Комиссии и услуги маркетплейсов: {rub(row.marketplace_fees)}</Text>
+                            {Number(row.marketplace_sales) > 0 && (
+                                <Text type="warning">
+                                    Продажи по отчёту Ozon: {rub(row.marketplace_sales)}. Если в программе продаж меньше,
+                                    прибыль за месяц занижена.
+                                </Text>
+                            )}
                             <Text>Налоги: {rub(row.taxes)}</Text>
                             {row.by_category.map((item) => (
                                 <Text key={item.name}>{item.name}: {rub(item.amount)}</Text>
