@@ -43,6 +43,7 @@ import {
 import { getExecutionTraces } from '../api/settings';
 import { deleteWatchItem, getWatchItems } from '../api/watchlist';
 import MarginMonthChart from './MarginMonthChart';
+import { OrderWatchAlert } from './OrderWatch';
 import { PartPhotoBadge } from './PartPhotos';
 import { usePartPhotos } from './usePartPhotos';
 import { resolveDragonzapPhotoUrl } from '../api';
@@ -1856,6 +1857,8 @@ const Dashboard = () => {
                         Обновить всё
                     </Button>
                 </div>
+
+                <OrderWatchAlert />
 
                 <div className="dash-kpis">
                     {kpis.map((kpi) => (
