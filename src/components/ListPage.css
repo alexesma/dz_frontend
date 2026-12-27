@@ -1,0 +1,59 @@
+.list-page {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.list-header,
+.list-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.list-search {
+    max-width: 320px;
+}
+
+.list-statuses {
+    margin: 12px 0;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+/* Переносим только по словам, длинные значения обрезаются многоточием */
+.list-table .ant-table-cell {
+    word-break: normal;
+    overflow-wrap: normal;
+    vertical-align: middle;
+}
+
+.list-table .ant-table-thead .ant-table-cell {
+    white-space: nowrap;
+}
+
+.list-table .ant-table-row {
+    cursor: pointer;
+}
+
+.list-table .list-line.ant-typography {
+    display: block;
+    max-width: 100%;
+}
+
+.list-table .list-sub.ant-typography {
+    display: block;
+    font-size: 12px;
+}
+
+.list-table .list-diadoc {
+    padding: 0;
+    height: auto;
+    font-size: 12px;
+}
+
+.list-card {
+    margin: 16px;
+}

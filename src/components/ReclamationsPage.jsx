@@ -35,6 +35,7 @@ import {
     ExclamationCircleOutlined,
     PlusOutlined,
     ReloadOutlined,
+    RightOutlined,
     SafetyCertificateOutlined,
     SendOutlined,
     SyncOutlined,
@@ -76,6 +77,7 @@ import {
     uploadReclamationShortageEvidence,
 } from '../api/reclamations';
 import { getCustomersSummary } from '../api/customers';
+import './ListPage.css';
 
 const { Title, Text, Paragraph } = Typography;
 const { RangePicker } = DatePicker;
@@ -1330,78 +1332,87 @@ const ReclamationsPage = () => {
 
     const columns = [
         {
-            title: '#',
-            dataIndex: 'id',
-            width: 56,
-        },
-        {
-            title: 'Статус',
-            dataIndex: 'status',
-            width: 140,
-            render: (v) => {
-                const meta = STATUS_META[v] || { label: v, color: 'default' };
-                return <Tag color={meta.color}>{meta.label}</Tag>;
-            },
-        },
-        {
-            title: 'Тип',
-            dataIndex: 'reclamation_type',
-            width: 120,
-            render: (v) =>
-                v ? (
-                    <Tag color={(TYPE_META[v] || {}).color || 'default'}>
-                        {(TYPE_META[v] || {}).label || v}
-                    </Tag>
-                ) : (
-                    <Text type="secondary">—</Text>
-                ),
-        },
-        {
-            title: 'Клиент',
-            key: 'customer',
-            width: 200,
-            ellipsis: true,
-            render: (_, row) =>
-                row.customer_name || <Tag color="orange">не определён</Tag>,
-        },
-        {
-            title: 'Тема / отправитель',
-            key: 'subject',
-            ellipsis: true,
+            title: '№',
+            key: 'id',
+            width: 92,
             render: (_, row) => (
-                <Space direction="vertical" size={0}>
-                    <Text>{row.email_subject || '—'}</Text>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                        {row.sender_email || ''}
-                    </Text>
-                </Space>
+                <>
+                    <Text strong className="list-line">{row.id}</Text>
+                    <Text type="secondary" className="list-sub">{row.items_count ?? 0} поз.</Text>
+                </>
             ),
         },
         {
-            title: 'Документ',
-            dataIndex: 'stated_document_number',
-            width: 120,
-            render: (v) => v || '—',
+            title: 'Клиент и тема',
+            key: 'subject',
+            render: (_, row) => (
+                <>
+                    {row.customer_name ? (
+                        <Text strong ellipsis={{ tooltip: row.customer_name }} className="list-line">
+                            {row.customer_name}
+                        </Text>
+                    ) : (
+                        <Text type="warning" strong ellipsis={{ tooltip: row.sender_email }} className="list-line">
+                            Клиент не определён{row.sender_email ? ` · ${row.sender_email}` : ''}
+                        </Text>
+                    )}
+                    <Text
+                        type="secondary"
+                        ellipsis={{ tooltip: [row.email_subject, row.sender_email].filter(Boolean).join(' · ') }}
+                        className="list-line list-sub"
+                    >
+                        {row.email_subject || row.sender_email || '—'}
+                    </Text>
+                </>
+            ),
         },
         {
-            title: 'Поз.',
-            dataIndex: 'items_count',
-            width: 56,
+            title: 'Тип и статус',
+            key: 'status',
+            width: 160,
+            render: (_, row) => {
+                const status = STATUS_META[row.status] || { label: row.status, color: 'default' };
+                const type = TYPE_META[row.reclamation_type];
+                return (
+                    <Space direction="vertical" size={2}>
+                        {row.reclamation_type ? (
+                            <Tag color={type?.color || 'default'}>{type?.label || row.reclamation_type}</Tag>
+                        ) : null}
+                        <Tag color={status.color}>{status.label}</Tag>
+                    </Space>
+                );
+            },
         },
         {
             title: 'Получена',
-            dataIndex: 'email_received_at',
-            width: 140,
-            render: fmtDateTime,
+            key: 'received',
+            width: 150,
+            render: (_, row) => (
+                <>
+                    <Text className="list-line">{fmtDateTime(row.email_received_at)}</Text>
+                    <Text
+                        type="secondary"
+                        ellipsis={{ tooltip: row.stated_document_number }}
+                        className="list-line list-sub"
+                    >
+                        {row.stated_document_number ? `док. ${row.stated_document_number}` : 'без документа'}
+                    </Text>
+                </>
+            ),
         },
         {
-            title: '',
             key: 'action',
-            width: 84,
+            width: 56,
             render: (_, row) => (
-                <Button size="small" onClick={() => openDetail(row.id)}>
-                    Открыть
-                </Button>
+                <Button
+                    type="text"
+                    aria-label="Открыть рекламацию"
+                    icon={<RightOutlined />}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        openDetail(row.id);
+                    }}
+                />
             ),
         },
     ];
@@ -1474,97 +1485,36 @@ const ReclamationsPage = () => {
         );
 
     return (
-        <Card style={{ margin: 16 }}>
-            <Space direction="vertical" size="large" style={{ width: '100%' }}>
-                <Space
-                    style={{ justifyContent: 'space-between', width: '100%' }}
-                    wrap
-                >
+        <Card className="list-card">
+            <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+                <div className="list-header">
                     <div>
-                        <Title level={4} style={{ marginBottom: 0 }}>
-                            Рекламации
-                        </Title>
-                        <Text type="secondary">
-                            Очередь обработки претензий: приём, распознавание,
-                            проверка, решение
-                        </Text>
+                        <Title level={3} style={{ margin: 0 }}>Рекламации</Title>
+                        <Space size={[6, 6]} wrap style={{ marginTop: 6 }}>
+                            <Tag>Всего: {summary?.total ?? 0}</Tag>
+                            <Tag>Новые: {byStatus.new ?? 0}</Tag>
+                            <Tag color="blue">Распознаны: {byStatus.recognized ?? 0}</Tag>
+                            <Tag color="orange">Ждут документы: {byStatus.waiting_docs ?? 0}</Tag>
+                            <Tag color="gold">Ждут поставщика: {byStatus.waiting_supplier ?? 0}</Tag>
+                            <Tag color={summary?.without_customer ? 'volcano' : 'default'}>
+                                Без клиента: {summary?.without_customer ?? 0}
+                            </Tag>
+                        </Space>
                     </div>
-                    <Space>
-                        <Button
-                            icon={<BarChartOutlined />}
-                            onClick={openStats}
-                        >
-                            Статистика
-                        </Button>
-                        <Button
-                            icon={<CloudDownloadOutlined />}
-                            loading={syncing}
-                            onClick={handleSync}
-                        >
+                    <Space wrap>
+                        <Button icon={<BarChartOutlined />} onClick={openStats}>Статистика</Button>
+                        <Button icon={<CloudDownloadOutlined />} loading={syncing} onClick={handleSync}>
                             Проверить почту
                         </Button>
-                        <Button
-                            icon={<SyncOutlined />}
-                            loading={armtekSyncing}
-                            onClick={handleArmtekSync}
-                        >
-                            Получить из Armtek
+                        <Button icon={<SyncOutlined />} loading={armtekSyncing} onClick={handleArmtekSync}>
+                            Armtek
                         </Button>
-                        <Button
-                            type="primary"
-                            icon={<PlusOutlined />}
-                            onClick={() => setCreateOpen(true)}
-                        >
+                        <Button icon={<ReloadOutlined />} loading={loading} onClick={load}>Обновить</Button>
+                        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
                             Завести вручную
                         </Button>
-                        <Button
-                            icon={<ReloadOutlined />}
-                            loading={loading}
-                            onClick={load}
-                        >
-                            Обновить
-                        </Button>
                     </Space>
-                </Space>
-
-                <Row gutter={[12, 12]}>
-                    <Col xs={12} md={4}>
-                        <Statistic title="Всего" value={summary?.total ?? 0} />
-                    </Col>
-                    <Col xs={12} md={4}>
-                        <Statistic title="Новые" value={byStatus.new ?? 0} />
-                    </Col>
-                    <Col xs={12} md={4}>
-                        <Statistic
-                            title="Распознаны"
-                            value={byStatus.recognized ?? 0}
-                            valueStyle={{ color: '#2563eb' }}
-                        />
-                    </Col>
-                    <Col xs={12} md={4}>
-                        <Statistic
-                            title="Ждут документы"
-                            value={byStatus.waiting_docs ?? 0}
-                        />
-                    </Col>
-                    <Col xs={12} md={4}>
-                        <Statistic
-                            title="Ждут поставщика"
-                            value={byStatus.waiting_supplier ?? 0}
-                        />
-                    </Col>
-                    <Col xs={12} md={4}>
-                        <Statistic
-                            title="Без клиента"
-                            value={summary?.without_customer ?? 0}
-                            valueStyle={{
-                                color: summary?.without_customer
-                                    ? '#ea580c'
-                                    : undefined,
-                            }}
-                        />
-                    </Col>
-                </Row>
+                </div>
 
                 <div style={{ overflowX: 'auto' }}>
                     <Segmented
@@ -1629,7 +1579,15 @@ const ReclamationsPage = () => {
                             : undefined
                     }
                     pagination={{ pageSize: 25, showSizeChanger: true }}
-                    scroll={{ x: 1000 }}
+                    tableLayout="fixed"
+                    className="list-table"
+                    scroll={{ x: 720 }}
+                    onRow={(row) => ({
+                        onClick: (event) => {
+                            // щелчок по флажку не должен открывать карточку
+                            if (!event.target.closest('.ant-table-selection-column')) openDetail(row.id);
+                        },
+                    })}
                     locale={{
                         emptyText:
                             activeQueue.key === 'attention'

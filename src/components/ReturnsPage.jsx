@@ -6,15 +6,15 @@ import {
     Input,
     InputNumber,
     Modal,
+    Segmented,
     Select,
     Space,
     Table,
-    Tabs,
     Tag,
     Typography,
     message,
 } from 'antd';
-import { EyeOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined, RightOutlined, SearchOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -27,6 +27,7 @@ import { fetchAllCustomersBrief } from '../api/customers';
 import { getAllProviders } from '../api/providers';
 import { getWarehouses } from '../api/storage';
 import useAuth from '../context/useAuth';
+import './ListPage.css';
 
 const { Title, Text } = Typography;
 
@@ -71,7 +72,9 @@ const toOptions = (rows = [], labelField = 'name') =>
         label: row[labelField] || `#${row.id}`,
     }));
 
-const fmtDate = (value) => (value ? dayjs(value).format('DD.MM.YYYY HH:mm') : '—');
+const fmtDate = (value) => (value ? dayjs(value).format('DD.MM.YY HH:mm') : '—');
+
+const LIST_LIMIT = 500;
 
 const ReturnsPage = () => {
     const navigate = useNavigate();
@@ -85,8 +88,8 @@ const ReturnsPage = () => {
     const [customers, setCustomers] = useState([]);
     const [providers, setProviders] = useState([]);
     const [warehouses, setWarehouses] = useState([]);
-    const [filters, setFilters] = useState({});
-    const [filterForm] = Form.useForm();
+    const [statusFilter, setStatusFilter] = useState('all');
+    const [query, setQuery] = useState('');
     const [createForm] = Form.useForm();
 
     const loadReferenceOptions = useCallback(async () => {
@@ -111,14 +114,10 @@ const ReturnsPage = () => {
         }
     }, []);
 
-    const loadRows = useCallback(async (tab = activeTab, nextFilters = filters) => {
+    const loadRows = useCallback(async (tab = activeTab) => {
         setLoading(true);
         try {
-            const params = Object.fromEntries(
-                Object.entries(nextFilters || {}).filter(
-                    ([, value]) => value !== undefined && value !== null && value !== ''
-                )
-            );
+            const params = { limit: LIST_LIMIT };
             const response = tab === 'customer'
                 ? await listCustomerReturns(params)
                 : await listSupplierReturns(params);
@@ -129,7 +128,7 @@ const ReturnsPage = () => {
         } finally {
             setLoading(false);
         }
-    }, [activeTab, filters]);
+    }, [activeTab]);
 
     useEffect(() => {
         loadRows();
@@ -189,22 +188,6 @@ const ReturnsPage = () => {
         }
     }, [searchParams, setSearchParams]);
 
-    const applyFilters = async () => {
-        const values = filterForm.getFieldsValue();
-        const nextFilters = {
-            status: values.status || undefined,
-        };
-        setFilters(nextFilters);
-        await loadRows(activeTab, nextFilters);
-    };
-
-    const resetFilters = async () => {
-        filterForm.resetFields();
-        const nextFilters = {};
-        setFilters(nextFilters);
-        await loadRows(activeTab, nextFilters);
-    };
-
     const handleCreate = async () => {
         let values;
         try {
@@ -250,181 +233,188 @@ const ReturnsPage = () => {
         }
     };
 
+    const openReturn = useCallback(
+        (record) => navigate(`/warehouse/returns/${activeTab}/${record.id}`),
+        [activeTab, navigate]
+    );
+
     const columns = useMemo(() => {
-        const partyTitle = activeTab === 'customer' ? 'Клиент' : 'Поставщик';
-        const partyField = activeTab === 'customer' ? 'customer_name' : 'provider_name';
-        const sourceTitle = activeTab === 'customer' ? 'Отгрузка' : 'Поступление';
-        const sourceField = activeTab === 'customer' ? 'shipment_document_id' : 'supplier_receipt_id';
-        const baseColumns = [
+        const isCustomer = activeTab === 'customer';
+        return [
             {
                 title: 'Документ',
                 key: 'doc',
+                width: 190,
                 render: (_, record) => (
-                    <Space direction="vertical" size={0}>
-                        <Text strong>{record.doc_number || `#${record.id}`}</Text>
-                        <Text type="secondary">{fmtDate(record.doc_date)}</Text>
-                    </Space>
+                    <>
+                        <Text strong ellipsis={{ tooltip: true }} className="list-line">
+                            {record.doc_number || `#${record.id}`}
+                        </Text>
+                        <Text type="secondary" className="list-sub">{fmtDate(record.doc_date)}</Text>
+                    </>
                 ),
+            },
+            {
+                title: isCustomer ? 'Клиент и причина' : 'Поставщик и причина',
+                key: 'party',
+                render: (_, record) => {
+                    const party = (isCustomer ? record.customer_name : record.provider_name) || '—';
+                    return (
+                        <>
+                            <Text strong ellipsis={{ tooltip: party }} className="list-line">{party}</Text>
+                            <Text
+                                type="secondary"
+                                ellipsis={{ tooltip: record.reason }}
+                                className="list-line list-sub"
+                            >
+                                {record.reason || 'Причина не указана'}
+                            </Text>
+                        </>
+                    );
+                },
+            },
+            {
+                title: 'Кол-во',
+                key: 'quantity',
+                width: 130,
+                render: (_, record) => {
+                    const source = isCustomer ? record.shipment_document_id : record.supplier_receipt_id;
+                    return (
+                        <>
+                            <Text strong className="list-line">{record.total_quantity} шт.</Text>
+                            <Text type="secondary" className="list-line list-sub">
+                                {source ? `${isCustomer ? 'отгр.' : 'пост.'} #${source}` : 'без основания'}
+                            </Text>
+                        </>
+                    );
+                },
             },
             {
                 title: 'Статус',
-                dataIndex: 'status',
-                render: (value) => (
-                    <Tag color={STATUS_COLORS[value] || 'default'}>
-                        {STATUS_LABELS[value] || value}
-                    </Tag>
-                ),
-            },
-            {
-                title: partyTitle,
-                dataIndex: partyField,
-                render: (value) => value || '—',
-            },
-            {
-                title: sourceTitle,
-                dataIndex: sourceField,
-                render: (value) => (value ? `#${value}` : '—'),
-            },
-            {
-                title: 'Количество',
-                dataIndex: 'total_quantity',
-                width: 120,
-            },
-            {
-                title: 'Причина',
-                dataIndex: 'reason',
-                render: (value) => value || '—',
-            },
-        ];
-
-        if (user?.role === 'admin') {
-            baseColumns.push({
-                title: 'Диадок',
-                key: 'diadoc',
+                key: 'status',
+                width: 170,
                 render: (_, record) => {
-                    if (!record.diadoc_outgoing_document_id) {
-                        return <Text type="secondary">Не отправлен</Text>;
-                    }
                     const diadocStatus = record.diadoc_outgoing_status || 'draft';
                     return (
-                        <Space direction="vertical" size={0}>
-                            <Tag color={DIADOC_STATUS_COLORS[diadocStatus] || 'blue'}>
-                                {DIADOC_STATUS_LABELS[diadocStatus] || 'Черновик'}
+                        <Space direction="vertical" size={2}>
+                            <Tag color={STATUS_COLORS[record.status] || 'default'}>
+                                {STATUS_LABELS[record.status] || record.status}
                             </Tag>
-                            <Button
-                                type="link"
-                                size="small"
-                                style={{ padding: 0 }}
-                                onClick={() => navigate(
-                                    `/documents/diadoc?tab=outgoing&outgoingId=${record.diadoc_outgoing_document_id}`
-                                )}
-                            >
-                                Документ #{record.diadoc_outgoing_document_id}
-                            </Button>
+                            {user?.role === 'admin' && record.diadoc_outgoing_document_id && (
+                                <Button
+                                    type="link"
+                                    size="small"
+                                    className="list-diadoc"
+                                    onClick={(event) => {
+                                        event.stopPropagation();
+                                        navigate(`/documents/diadoc?tab=outgoing&outgoingId=${record.diadoc_outgoing_document_id}`);
+                                    }}
+                                >
+                                    Диадок: {(DIADOC_STATUS_LABELS[diadocStatus] || 'Черновик').toLowerCase()}
+                                </Button>
+                            )}
                         </Space>
                     );
                 },
-            });
-        }
-
-        baseColumns.push({
-                title: 'Действия',
-                key: 'actions',
-                width: 120,
+            },
+            {
+                key: 'open',
+                width: 56,
                 render: (_, record) => (
                     <Button
-                        icon={<EyeOutlined />}
-                        onClick={() => navigate(
-                            activeTab === 'customer'
-                                ? `/warehouse/returns/customer/${record.id}`
-                                : `/warehouse/returns/supplier/${record.id}`
-                        )}
-                    >
-                        Открыть
-                    </Button>
+                        type="text"
+                        aria-label="Открыть возврат"
+                        icon={<RightOutlined />}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            openReturn(record);
+                        }}
+                    />
                 ),
-            });
+            },
+        ];
+    }, [activeTab, navigate, openReturn, user?.role]);
 
-        return baseColumns;
-    }, [activeTab, navigate, user?.role]);
+    const statusOptions = useMemo(() => [
+        { value: 'all', label: `Все · ${rows.length}` },
+        ...Object.entries(STATUS_LABELS)
+            .map(([value, label]) => [value, label, rows.filter((row) => row.status === value).length])
+            .filter(([value, , count]) => count > 0 || value === statusFilter)
+            .map(([value, label, count]) => ({ value, label: `${label} · ${count}` })),
+    ], [rows, statusFilter]);
+
+    const visibleRows = useMemo(() => {
+        const needle = query.trim().toLowerCase();
+        return rows.filter((row) => (
+            (statusFilter === 'all' || row.status === statusFilter)
+            && (!needle || [row.doc_number, `#${row.id}`, row.customer_name, row.provider_name, row.reason]
+                .some((value) => String(value || '').toLowerCase().includes(needle)))
+        ));
+    }, [rows, statusFilter, query]);
 
     return (
-        <Space direction="vertical" size={16} style={{ width: '100%' }}>
-            <Card>
-                <Space
-                    align="start"
-                    style={{ width: '100%', justifyContent: 'space-between' }}
-                    wrap
-                >
-                    <div>
-                        <Title level={3} style={{ marginBottom: 4 }}>
-                            Возвраты
-                        </Title>
-                        <Text type="secondary">
-                            Отдельный поток для возвратов от клиентов и возвратов поставщикам.
-                        </Text>
-                    </div>
-                    <Space>
-                        <Button icon={<ReloadOutlined />} onClick={() => loadRows()}>
-                            Обновить
-                        </Button>
-                        <Button
-                            type="primary"
-                            icon={<PlusOutlined />}
-                            onClick={() => setCreateOpen(true)}
-                        >
-                            Новый возврат
-                        </Button>
-                    </Space>
+        <div className="list-page">
+            <div className="list-header">
+                <div>
+                    <Title level={3} style={{ margin: 0 }}>Возвраты</Title>
+                    <Text type="secondary">От клиентов и поставщикам</Text>
+                </div>
+                <Space wrap>
+                    <Button icon={<ReloadOutlined />} onClick={() => loadRows()} loading={loading}>
+                        Обновить
+                    </Button>
+                    <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
+                        Новый возврат
+                    </Button>
                 </Space>
-            </Card>
+            </div>
 
             <Card>
-                <Tabs
-                    activeKey={activeTab}
-                    items={RETURN_TABS.map((item) => ({ ...item, children: null }))}
-                    onChange={(key) => {
-                        setActiveTab(key);
-                        setFilters({});
-                        filterForm.resetFields();
-                        if (searchParams.get('tab')) {
-                            setSearchParams({}, { replace: true });
-                        }
-                        loadRows(key, {});
-                    }}
+                <div className="list-toolbar">
+                    <Segmented
+                        options={RETURN_TABS.map((item) => ({ value: item.key, label: item.label }))}
+                        value={activeTab}
+                        onChange={(key) => {
+                            setActiveTab(key);
+                            setRows([]);
+                            setStatusFilter('all');
+                            setQuery('');
+                            if (searchParams.get('tab')) {
+                                setSearchParams({}, { replace: true });
+                            }
+                        }}
+                    />
+                    <Input
+                        allowClear
+                        prefix={<SearchOutlined />}
+                        placeholder="Номер, название или причина"
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                        className="list-search"
+                    />
+                </div>
+                <Segmented
+                    className="list-statuses"
+                    options={statusOptions}
+                    value={statusFilter}
+                    onChange={setStatusFilter}
                 />
-
-                <Form form={filterForm} layout="inline" style={{ marginBottom: 16 }}>
-                    <Form.Item name="status" label="Статус">
-                        <Select
-                            allowClear
-                            placeholder="Любой"
-                            style={{ width: 180 }}
-                            options={Object.entries(STATUS_LABELS).map(([value, label]) => ({
-                                value,
-                                label,
-                            }))}
-                        />
-                    </Form.Item>
-                    <Form.Item>
-                        <Space>
-                            <Button type="primary" onClick={applyFilters}>
-                                Применить
-                            </Button>
-                            <Button onClick={resetFilters}>
-                                Сбросить
-                            </Button>
-                        </Space>
-                    </Form.Item>
-                </Form>
 
                 <Table
+                    size="middle"
+                    tableLayout="fixed"
+                    className="list-table"
                     rowKey="id"
                     loading={loading}
-                    dataSource={rows}
+                    dataSource={visibleRows}
                     columns={columns}
-                    pagination={false}
+                    scroll={{ x: 720 }}
+                    onRow={(record) => ({ onClick: () => openReturn(record) })}
+                    pagination={{ pageSize: 20, hideOnSinglePage: true, showSizeChanger: false }}
                 />
+                {rows.length >= LIST_LIMIT && (
+                    <Text type="secondary">Показаны последние {LIST_LIMIT} возвратов.</Text>
+                )}
             </Card>
 
             <Modal
@@ -487,7 +477,7 @@ const ReturnsPage = () => {
                     </Form.Item>
                 </Form>
             </Modal>
-        </Space>
+        </div>
     );
 };
 
