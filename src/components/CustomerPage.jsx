@@ -230,6 +230,7 @@ import {
 import DiadocBindingCard from './DiadocBindingCard';
 import ClientContractsSection from './ClientContractsSection';
 import useAuth from '../context/useAuth';
+import api from '../api';
 
 // Form.Item подсовывает дочернему элементу value и onChange — через них
 // значение и попадает в форму. Раньше компонент их не принимал и не
@@ -307,6 +308,7 @@ const CustomerPage = () => {
     const [pricelistTask, setPricelistTask] = useState(null);
     const [saving, setSaving] = useState(false);
     const [customerData, setCustomerData] = useState(null);
+    const [sellerCompanies, setSellerCompanies] = useState([]);
     const [loadError, setLoadError] = useState('');
     const [loadVersion, setLoadVersion] = useState(0);
     // Рекламации: почты клиента
@@ -315,6 +317,11 @@ const CustomerPage = () => {
     const [reclamationEmailSaving, setReclamationEmailSaving] = useState(false);
 
     const [emexPrinters, setEmexPrinters] = useState([]);
+    useEffect(() => {
+        api.get('/settings/seller-companies')
+            .then(({ data }) => setSellerCompanies(data || []))
+            .catch(() => setSellerCompanies([]));
+    }, []);
     const [configModalVisible, setConfigModalVisible] = useState(false);
     const [editingConfig, setEditingConfig] = useState(null);
     const [copyConfigModalVisible, setCopyConfigModalVisible] = useState(false);
@@ -1187,6 +1194,7 @@ const CustomerPage = () => {
                     order_reply_mode: customer.order_reply_mode || 'standard',
                     payment_terms_days: customer.payment_terms_days ?? 0,
                     return_window_days: customer.return_window_days ?? null,
+                    company_profile_id: customer.company_profile_id ?? null,
                 });
             } catch (err) {
                 const detail = extractApiError(
@@ -1235,6 +1243,10 @@ const CustomerPage = () => {
         try {
             const payload = {
                 ...values,
+                // Очищенный выбор фирмы должен сохраниться как «основная».
+                ...(sellerCompanies.length
+                    ? { company_profile_id: values.company_profile_id ?? null }
+                    : {}),
                 credit_limit:
                     values.credit_limit === '' || values.credit_limit === undefined
                         ? null
@@ -2544,6 +2556,20 @@ const CustomerPage = () => {
                         >
                             <InputNumber min={0} step={1} style={{ width: '100%' }} />
                         </Form.Item>
+
+                        {sellerCompanies.length > 0 && (
+                            <Form.Item
+                                name="company_profile_id"
+                                label="Продаём от фирмы"
+                                tooltip="Реализации, печатные формы и документы в 1С пойдут от этой фирмы."
+                            >
+                                <Select
+                                    allowClear
+                                    placeholder="Основная организация"
+                                    options={sellerCompanies.map((c) => ({ value: c.id, label: c.name }))}
+                                />
+                            </Form.Item>
+                        )}
 
                         <Form.Item
                             name="return_window_days"
