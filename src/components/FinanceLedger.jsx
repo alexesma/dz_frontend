@@ -334,7 +334,7 @@ export const ProfitTab = ({ companyId, companies, accounts, reloadCompanies }) =
                             ))}
                             <Text>Прочий доход: {rub(row.other_income)}</Text>
                             <Text type="secondary">
-                                Себестоимость по последней закупке (оценка): {rub(row.cost_estimated)}
+                                Себестоимость по последней закупке или заказу (оценка): {rub(row.cost_estimated)}
                             </Text>
                             {Number(row.cost_unknown_revenue) > 0 && (
                                 <Text type="warning">
