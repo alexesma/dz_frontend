@@ -13,6 +13,7 @@ import {
     Select,
     Space,
     Spin,
+    Segmented,
     Table,
     Tabs,
     Tag,
@@ -33,7 +34,9 @@ import {
     ReloadOutlined,
     WarningOutlined,
 } from '@ant-design/icons';
+import api from '../api.js';
 import BankStatementsTab from './BankStatementsTab';
+import { DebtsTab, ProfitTab } from './FinanceLedger';
 import DepositsTab from './DepositsTab';
 import ExpensesTab from './ExpensesTab';
 import dayjs from 'dayjs';
@@ -46,8 +49,6 @@ import {
     deleteCustomerPayment,
     deleteInvoice,
     deleteSupplierPayment,
-    getCreditorsReport,
-    getDebtorsReport,
     getInvoicePrintUrl,
     listCustomerPayments,
     listInvoices,
@@ -707,215 +708,27 @@ const SupplierPaymentsTab = ({ providers }) => {
     );
 };
 
-// ── Debtors tab ───────────────────────────────────────────────────────────────
-
-const DebtorsTab = () => {
-    const [debtors,     setDebtors]     = useState([]);
-    const [loading,     setLoading]     = useState(false);
-    const [onlyOverdue, setOnlyOverdue] = useState(false);
-
-    const load = useCallback(async () => {
-        setLoading(true);
-        try {
-            const res = await getDebtorsReport(onlyOverdue);
-            setDebtors(res.data);
-        } catch { message.error('Ошибка загрузки'); }
-        finally  { setLoading(false); }
-    }, [onlyOverdue]);
-
-    useEffect(() => { load(); }, [load]);
-
-    const totalDebt = debtors.reduce((s, d) => s + Number(d.debt || 0), 0);
-    const totalOverdue = debtors.reduce((s, d) => s + Number(d.overdue_amount || 0), 0);
-
-    const columns = [
-        { title: 'Клиент', dataIndex: 'customer_name', ellipsis: true,
-          sorter: (a, b) => a.customer_name.localeCompare(b.customer_name) },
-        { title: 'Выставлено', dataIndex: 'total_invoiced',
-          render: (v) => `${fmt(v)} ₽`, align: 'right' },
-        { title: 'Оплачено', dataIndex: 'total_paid',
-          render: (v) => <Text style={{ color: '#27ae60' }}>{fmt(v)} ₽</Text>, align: 'right' },
-        {
-            title: 'Долг',
-            dataIndex: 'debt',
-            render: (v) => <Text strong style={{ color: '#c0392b' }}>{fmt(v)} ₽</Text>,
-            align: 'right',
-            sorter: (a, b) => Number(a.debt) - Number(b.debt),
-            defaultSortOrder: 'descend',
-        },
-        {
-            title: 'Просрочено',
-            dataIndex: 'overdue_amount',
-            render: (v) =>
-                Number(v) > 0
-                    ? <Tag icon={<WarningOutlined />} color="volcano">{fmt(v)} ₽</Tag>
-                    : <Text type="secondary">—</Text>,
-            align: 'right',
-        },
-        {
-            title: 'Лимит',
-            dataIndex: 'credit_limit',
-            render: (v, rec) => {
-                if (!v) return <Text type="secondary">Нет</Text>;
-                const usage = Math.min(100, Math.round((Number(rec.debt) / Number(v)) * 100));
-                return (
-                    <div style={{ minWidth: 110 }}>
-                        <Text style={{ fontSize: 12 }}>{fmt(v)} ₽</Text>
-                        <Progress percent={usage} size="small" showInfo={false}
-                            strokeColor={usage >= 90 ? '#ff4d4f' : usage >= 70 ? '#faad14' : '#52c41a'} />
-                    </div>
-                );
-            },
-        },
-        { title: 'Отсрочка', dataIndex: 'payment_terms_days',
-          render: (v) => v ? `${v} дн.` : '—', align: 'center' },
-    ];
-
-    return (
-        <>
-            <Space style={{ marginBottom: 12, flexWrap: 'wrap' }}>
-                <Button
-                    type={onlyOverdue ? 'primary' : 'default'}
-                    danger={onlyOverdue}
-                    icon={<WarningOutlined />}
-                    onClick={() => setOnlyOverdue((v) => !v)}
-                >
-                    {onlyOverdue ? 'Только просроченные' : 'Все должники'}
-                </Button>
-                <Button icon={<ReloadOutlined />} onClick={load}>Обновить</Button>
-                {debtors.length > 0 && (
-                    <Space size={16} style={{ marginLeft: 16 }}>
-                        <Text>
-                            Общий долг: <Text strong style={{ color: '#c0392b' }}>{fmt(totalDebt)} ₽</Text>
-                        </Text>
-                        {totalOverdue > 0 && (
-                            <Text>
-                                Просрочено: <Text strong style={{ color: '#cf1322' }}>{fmt(totalOverdue)} ₽</Text>
-                            </Text>
-                        )}
-                    </Space>
-                )}
-            </Space>
-
-            {debtors.length === 0 && !loading && (
-                <Alert
-                    type="success"
-                    message={onlyOverdue ? 'Нет просроченных задолженностей' : 'Нет дебиторов'}
-                    showIcon
-                    style={{ marginBottom: 12 }}
-                />
-            )}
-
-            <Table
-                rowKey="customer_id"
-                size="small"
-                loading={loading}
-                dataSource={debtors}
-                columns={columns}
-                pagination={{ pageSize: 25 }}
-                rowClassName={(rec) => Number(rec.overdue_amount) > 0 ? 'ant-table-row-warning' : ''}
-            />
-        </>
-    );
-};
-
-// ── Creditors tab ─────────────────────────────────────────────────────────────
-
-const CreditorsTab = () => {
-    const [creditors, setCreditors] = useState([]);
-    const [loading,   setLoading]   = useState(false);
-    const [onlyOwed,  setOnlyOwed]  = useState(false);
-
-    const load = useCallback(async () => {
-        setLoading(true);
-        try {
-            const res = await getCreditorsReport(onlyOwed);
-            setCreditors(res.data);
-        } catch { message.error('Ошибка загрузки кредиторов'); }
-        finally  { setLoading(false); }
-    }, [onlyOwed]);
-
-    useEffect(() => { load(); }, [load]);
-
-    const totalOwed    = creditors.reduce((s, r) => s + Number(r.owed    || 0), 0);
-    const totalOrdered = creditors.reduce((s, r) => s + Number(r.total_ordered || 0), 0);
-    const totalPaid    = creditors.reduce((s, r) => s + Number(r.total_paid    || 0), 0);
-
-    const columns = [
-        { title: 'Поставщик', dataIndex: 'provider_name', ellipsis: true,
-          sorter: (a, b) => a.provider_name.localeCompare(b.provider_name) },
-        { title: 'Заказано', dataIndex: 'total_ordered',
-          render: (v) => `${fmt(v)} ₽`, align: 'right' },
-        { title: 'Оплачено', dataIndex: 'total_paid',
-          render: (v) => <Text style={{ color: '#27ae60' }}>{fmt(v)} ₽</Text>, align: 'right' },
-        {
-            title: 'К оплате',
-            dataIndex: 'owed',
-            render: (v) =>
-                Number(v) > 0
-                    ? <Text strong style={{ color: '#c0392b' }}>{fmt(v)} ₽</Text>
-                    : <Text type="secondary">—</Text>,
-            align: 'right',
-            sorter: (a, b) => Number(a.owed) - Number(b.owed),
-            defaultSortOrder: 'descend',
-        },
-        { title: 'Посл. оплата', dataIndex: 'last_payment_date',
-          render: fmtDate, align: 'center' },
-        { title: 'Отсрочка', dataIndex: 'payment_terms_days',
-          render: (v) => v ? `${v} дн.` : '—', align: 'center' },
-    ];
-
-    return (
-        <>
-            <Space style={{ marginBottom: 12, flexWrap: 'wrap' }}>
-                <Button
-                    type={onlyOwed ? 'primary' : 'default'}
-                    danger={onlyOwed}
-                    icon={<WarningOutlined />}
-                    onClick={() => setOnlyOwed((v) => !v)}
-                >
-                    {onlyOwed ? 'Только с долгом' : 'Все поставщики'}
-                </Button>
-                <Button icon={<ReloadOutlined />} onClick={load}>Обновить</Button>
-                {creditors.length > 0 && (
-                    <Space size={16} style={{ marginLeft: 16 }}>
-                        <Text>Заказано: <Text strong>{fmt(totalOrdered)} ₽</Text></Text>
-                        <Text>Оплачено: <Text strong style={{ color: '#27ae60' }}>{fmt(totalPaid)} ₽</Text></Text>
-                        {totalOwed > 0 && (
-                            <Text>К оплате: <Text strong style={{ color: '#c0392b' }}>{fmt(totalOwed)} ₽</Text></Text>
-                        )}
-                    </Space>
-                )}
-            </Space>
-
-            {creditors.length === 0 && !loading && (
-                <Alert
-                    type="info"
-                    message={onlyOwed ? 'Нет задолженностей перед поставщиками' : 'Нет данных по поставщикам'}
-                    showIcon
-                    style={{ marginBottom: 12 }}
-                />
-            )}
-
-            <Table
-                rowKey="provider_id"
-                size="small"
-                loading={loading}
-                dataSource={creditors}
-                columns={columns}
-                pagination={{ pageSize: 25 }}
-                rowClassName={(rec) => Number(rec.owed) > 0 ? 'ant-table-row-warning' : ''}
-            />
-        </>
-    );
-};
-
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 const FinancePage = () => {
     const [customers,  setCustomers]  = useState([]);
     const [providers,  setProviders]  = useState([]);
     const [loadingRef, setLoadingRef] = useState(false);
+    const [companies, setCompanies] = useState([]);
+    const [accounts, setAccounts] = useState([]);
+    const [companyId, setCompanyId] = useState(0);
+
+    const loadCompanies = useCallback(async () => {
+        try {
+            const response = await api.get('/finance/ledger/companies');
+            setCompanies(response.data.companies);
+            setAccounts(response.data.accounts);
+        } catch {
+            message.error('Не удалось загрузить список фирм');
+        }
+    }, []);
+
+    useEffect(() => { loadCompanies(); }, [loadCompanies]);
 
     useEffect(() => {
         const fetchRef = async () => {
@@ -965,12 +778,24 @@ const FinancePage = () => {
         {
             key:      'debtors',
             label:    <span><WarningOutlined style={{ color: '#c0392b' }} /> Дебиторка</span>,
-            children: <DebtorsTab />,
+            children: <DebtsTab kind="customer" companyId={companyId} />,
         },
         {
             key:      'creditors',
             label:    <span><WarningOutlined style={{ color: '#d46b08' }} /> Кредиторка</span>,
-            children: <CreditorsTab />,
+            children: <DebtsTab kind="provider" companyId={companyId} />,
+        },
+        {
+            key:      'profit',
+            label:    'Прибыль',
+            children: (
+                <ProfitTab
+                    companyId={companyId}
+                    companies={companies}
+                    accounts={accounts}
+                    reloadCompanies={loadCompanies}
+                />
+            ),
         },
         {
             key:      'bank-statements',
@@ -991,11 +816,24 @@ const FinancePage = () => {
 
     return (
         <div style={{ padding: '16px 20px' }}>
-            <Title level={4} style={{ marginBottom: 16 }}>
-                <DollarOutlined style={{ marginRight: 8 }} />
-                Финансы
-            </Title>
-            <Tabs defaultActiveKey="invoices" size="small" items={tabs} destroyInactiveTabPane={false} />
+            <div className="list-toolbar" style={{ marginBottom: 12 }}>
+                <Title level={4} style={{ margin: 0 }}>
+                    <DollarOutlined style={{ marginRight: 8 }} />
+                    Финансы
+                </Title>
+                <Segmented
+                    value={companyId}
+                    onChange={setCompanyId}
+                    options={[
+                        { value: 0, label: 'Обе фирмы' },
+                        ...companies.map((item) => ({ value: item.id, label: item.name })),
+                    ]}
+                />
+            </div>
+            <Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+                Выбор фирмы действует на долги и прибыль.
+            </Text>
+            <Tabs defaultActiveKey="debtors" size="small" items={tabs} destroyInactiveTabPane={false} />
         </div>
     );
 };
