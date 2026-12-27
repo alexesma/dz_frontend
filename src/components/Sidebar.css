@@ -1,0 +1,245 @@
+/* Боковое меню и поиск по разделам. */
+
+.app-sider {
+  position: sticky !important;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: linear-gradient(180deg, #0b1f3a 0%, #07162b 55%, #050f1f 100%) !important;
+  box-shadow: 14px 0 36px rgba(7, 23, 49, 0.14);
+}
+
+.app-sider .ant-layout-sider-children {
+  height: 100%;
+}
+
+.app-nav {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.app-nav-brand {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 10px 10px 16px;
+}
+
+.app-nav-logo {
+  display: flex;
+  min-width: 0;
+}
+
+.app-nav-logo img {
+  height: 40px;
+  width: auto;
+}
+
+.app-nav-button.ant-btn {
+  flex: 0 0 auto;
+  color: rgba(226, 236, 255, 0.65);
+}
+
+.app-nav-button.ant-btn:not(:disabled):hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.app-nav-rail .app-nav-brand {
+  flex-direction: column;
+  padding-inline: 0;
+}
+
+.app-nav-rail .app-nav-logo img {
+  height: 38px;
+}
+
+.app-nav-rail-search.ant-btn {
+  align-self: center;
+  margin-bottom: 4px;
+}
+
+.app-nav-search {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 0 8px 8px;
+}
+
+.app-nav-search .ant-select {
+  width: 100%;
+}
+
+.app-nav-search .ant-select-selector {
+  height: 36px !important;
+  padding-left: 32px !important;
+  background: rgba(255, 255, 255, 0.07) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  border-radius: 9px !important;
+}
+
+.app-nav-search .ant-select-selection-placeholder,
+.app-nav-search .ant-select-selection-search-input {
+  padding-left: 22px;
+  line-height: 34px !important;
+}
+
+.app-nav-search .ant-select-selection-placeholder {
+  color: rgba(226, 236, 255, 0.45) !important;
+}
+
+.app-nav-search .ant-select-selection-search-input {
+  color: #fff !important;
+}
+
+.app-nav-search .ant-select-focused .ant-select-selector {
+  border-color: #4096ff !important;
+  box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.25) !important;
+}
+
+.app-nav-search-icon {
+  position: absolute;
+  z-index: 2;
+  top: 11px;
+  left: 20px;
+  color: rgba(226, 236, 255, 0.55);
+  pointer-events: none;
+}
+
+.app-nav-search-key {
+  position: absolute;
+  top: 9px;
+  right: 17px;
+  padding: 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 5px;
+  color: rgba(226, 236, 255, 0.45);
+  font: 11px/16px inherit;
+  pointer-events: none;
+}
+
+.app-nav-popup mark {
+  padding: 0;
+  background: #fff1b8;
+  color: inherit;
+}
+
+.app-nav-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.app-nav-option > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-nav-option > span:nth-child(2) {
+  color: rgba(0, 0, 0, 0.42);
+  font-size: 12px;
+}
+
+.app-nav-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.app-nav .ant-menu {
+  border-inline-end: 0 !important;
+}
+
+.app-nav .ant-menu-item-selected {
+  box-shadow: 0 6px 16px rgba(22, 104, 220, 0.35);
+}
+
+.app-nav .ant-menu-submenu-selected > .ant-menu-submenu-title {
+  color: #fff !important;
+}
+
+.app-nav .ant-menu-item-group-title {
+  padding: 10px 16px 4px 44px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.app-nav .ant-menu-item-divider {
+  margin: 8px 16px;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+.app-nav .ant-menu-inline-collapsed {
+  width: 100%;
+}
+
+/* Слева внизу экрана живёт переключатель зимней темы — оставляем ему место. */
+.app-nav-footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 10px 44px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.app-nav-rail .app-nav-footer {
+  flex-direction: column;
+  padding: 10px 0 44px;
+}
+
+.app-nav-avatar {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(105, 177, 255, 0.18);
+  color: #bae0ff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.app-nav-user {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: rgba(226, 236, 255, 0.75);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-mobile-nav-trigger {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 1001;
+  box-shadow: 0 10px 24px rgba(7, 23, 49, 0.2);
+}
+
+.app-mobile-drawer .ant-drawer-body {
+  padding: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, #0b1f3a 0%, #050f1f 100%);
+}
+
+.app-mobile-drawer .app-nav-brand {
+  padding-top: 12px;
+}
+
+.app-mobile-drawer .app-nav-search-key {
+  display: none;
+}
