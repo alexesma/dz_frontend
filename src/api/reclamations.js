@@ -103,3 +103,6 @@ export const applyAndSendReclamationReply = (id, data) =>
 
 export const notifyReclamationSupplier = (id) =>
     api.post(`/reclamations/${id}/notify-supplier`);
+
+export const bulkApproveReclamations = (ids) =>
+    api.post('/reclamations/bulk-approve', { ids });

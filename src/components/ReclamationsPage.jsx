@@ -57,6 +57,7 @@ import {
     getReclamationsSummary,
     getReplyTemplate,
     listReclamations,
+    bulkApproveReclamations,
     listReclamationAssignees,
     linkReclamationUkdDraftSource,
     notifyReclamationSupplier,
@@ -391,6 +392,8 @@ const ReclamationsPage = () => {
     const [searchParams] = useSearchParams();
     const [summary, setSummary] = useState(null);
     const [rows, setRows] = useState([]);
+    const [selectedIds, setSelectedIds] = useState([]);
+    const [bulkSaving, setBulkSaving] = useState(false);
     const [loading, setLoading] = useState(false);
     const [queueKey, setQueueKey] = useState('attention');
     const [syncing, setSyncing] = useState(false);
@@ -466,6 +469,41 @@ const ReclamationsPage = () => {
             setLoading(false);
         }
     }, [queueKey]);
+
+    const canBulkApprove = (row) =>
+        row.status === 'checked' && row.recommendation === 'approve';
+    // Выбранным остаётся только то, что сейчас видно в очереди.
+    const bulkIds = selectedIds.filter((id) =>
+        rows.some((row) => row.id === id && canBulkApprove(row))
+    );
+
+    const approveSelected = async () => {
+        setBulkSaving(true);
+        try {
+            const { data } = await bulkApproveReclamations(bulkIds);
+            message.success(
+                `Согласовано: ${data.approved.length}. Ответы клиентам в очереди.`
+            );
+            if (data.skipped.length) {
+                message.warning(
+                    `Пропущено ${data.skipped.length}: ` +
+                        data.skipped
+                            .slice(0, 5)
+                            .map((item) => `#${item.id} — ${item.reason}`)
+                            .join('; '),
+                    10
+                );
+            }
+            setSelectedIds([]);
+            await load();
+        } catch (err) {
+            message.error(
+                err?.response?.data?.detail || 'Не удалось согласовать'
+            );
+        } finally {
+            setBulkSaving(false);
+        }
+    };
 
     useEffect(() => {
         void load();
@@ -1554,12 +1592,42 @@ const ReclamationsPage = () => {
                     />
                 </div>
 
+                {rows.some(canBulkApprove) && (
+                    <Popconfirm
+                        title={`Согласовать ${bulkIds.length} и отправить клиентам письма?`}
+                        okText="Согласовать"
+                        cancelText="Отмена"
+                        disabled={!bulkIds.length}
+                        onConfirm={approveSelected}
+                    >
+                        <Button
+                            type="primary"
+                            loading={bulkSaving}
+                            disabled={!bulkIds.length}
+                        >
+                            Согласовать выбранные ({bulkIds.length})
+                        </Button>
+                    </Popconfirm>
+                )}
+
                 <Table
                     rowKey="id"
                     size="small"
                     loading={loading}
                     columns={columns}
                     dataSource={rows}
+                    rowSelection={
+                        rows.some(canBulkApprove)
+                            ? {
+                                  selectedRowKeys: bulkIds,
+                                  onChange: setSelectedIds,
+                                  preserveSelectedRowKeys: true,
+                                  getCheckboxProps: (row) => ({
+                                      disabled: !canBulkApprove(row),
+                                  }),
+                              }
+                            : undefined
+                    }
                     pagination={{ pageSize: 25, showSizeChanger: true }}
                     scroll={{ x: 1000 }}
                     locale={{
