@@ -170,6 +170,7 @@ export const SECTIONS = [
             adminPage('/ozon', 'Ozon', 'ozon seller озон маркетплейс остатки возвраты начисления'),
             adminPage('/yandex', 'Яндекс Маркет', 'yandex маркетплейс заказы fbs dbs ярлыки отгрузки'),
             adminPage('/wildberries', 'Wildberries', 'вайлдберриз wb вб маркетплейс заказы стикеры поставки'),
+            adminPage('/zzap', 'ZZap', 'ззап розница заказы'),
             adminPage('/emex', 'Emex', 'emex supplier эмекс заказы прайс инвойсы'),
             adminPage('/api-services', 'API поставщиков', 'api сервисы tiss тисс froza фроза all4car forum-auto форум авто ivers иверс интеграции'),
         ],

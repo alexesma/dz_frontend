@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-    Alert, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tabs, Tag,
-    Typography, message,
+    Alert, Button, Card, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography, message,
 } from 'antd';
 import dayjs from 'dayjs';
 import { Link } from 'react-router-dom';
@@ -9,12 +8,15 @@ import { searchAutopartsByOem } from '../api/autoparts';
 import { fetchAllCustomersBrief } from '../api/customers';
 import { getWarehouses } from '../api/storage';
 import {
-    deliverWbSupply, getWbOrders, getWbPoints, getWbStatus, getWbSupplies, getWbSupplyBarcode,
-    linkWbOffer, saveWbKey, saveWbSettings, saveWbShipping, syncWb,
+    getWbOrders, getWbStatus, linkWbOffer, saveWbKey, saveWbSettings, syncWb,
 } from '../api/wb';
 import { WB } from '../utils/marketplaces';
-import { printImages } from '../utils/wbStickers';
 import { fail } from './yandexCommon';
+import WbMoney from './WbMoney';
+import WbProducts from './WbProducts';
+import WbReturns from './WbReturns';
+import WbReviews from './WbReviews';
+import WbSupplies from './WbSupplies';
 
 const STATUSES = {
     new: ['Новое', 'gold'], confirm: ['На сборке', 'blue'],
@@ -25,9 +27,7 @@ const WB_STATUSES = {
     canceled_by_client: 'отказ при получении', declined_by_client: 'отменил покупатель',
     defect: 'брак', ready_for_pickup: 'в пункте выдачи', postponed_delivery: 'доставка отложена',
 };
-const CARGO = { 1: 'обычный груз', 2: 'сверхгабарит', 3: 'крупный груз' };
-
-const LinkOffer = ({ article, onClose, onDone }) => {
+export const LinkOffer = ({ article, onClose, onDone }) => {
     const [options, setOptions] = useState([]);
     const [value, setValue] = useState();
     const search = async (text) => {
@@ -155,122 +155,6 @@ const Orders = ({ reload }) => {
     );
 };
 
-const ShippingModal = ({ supply, onClose, onDone }) => {
-    const [city, setCity] = useState('');
-    const [date, setDate] = useState(dayjs().add(1, 'day').format('YYYY-MM-DD'));
-    const [points, setPoints] = useState([]);
-    const [point, setPoint] = useState();
-    const [type, setType] = useState('selfShipping');
-    const [busy, setBusy] = useState(false);
-
-    const search = async () => {
-        if (city.trim().length < 2) return;
-        setBusy(true);
-        try {
-            const { data } = await getWbPoints(supply.id, { city: city.trim(), date });
-            setPoints(data);
-            setPoint(undefined);
-            if (!data.length) message.warning('Пунктов отгрузки на эту дату не нашлось');
-        } catch (error) {
-            await fail(error);
-        }
-        setBusy(false);
-    };
-    const save = async () => {
-        try {
-            await saveWbShipping(supply.id, { point_id: point, type, date });
-            message.success('Параметры отгрузки сохранены');
-            onDone();
-        } catch (error) {
-            await fail(error);
-        }
-    };
-
-    return (
-        <Modal open title={`Отгрузка поставки ${supply.id}`} onCancel={onClose} onOk={save}
-            okText="Сохранить" cancelText="Отмена" okButtonProps={{ disabled: !point }}>
-            <Space direction="vertical" style={{ width: '100%' }}>
-                <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
-                <Input.Search placeholder="Город, например Москва" enterButton="Найти пункты"
-                    loading={busy} value={city} onSearch={search}
-                    onChange={(event) => setCity(event.target.value)} />
-                <Select showSearch optionFilterProp="label" style={{ width: '100%' }} value={point}
-                    onChange={setPoint} placeholder="Пункт отгрузки"
-                    options={points.map((item) => ({
-                        value: item.id, label: `${item.name} · ${item.address}`,
-                    }))} />
-                <Select style={{ width: '100%' }} value={type} onChange={setType} options={[
-                    { value: 'selfShipping', label: 'Везём сами' },
-                    { value: 'transportCompany', label: 'Транспортная компания (нужна ЭТрН в кабинете WB)' },
-                ]} />
-            </Space>
-        </Modal>
-    );
-};
-
-const Supplies = () => {
-    const [items, setItems] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [shipping, setShipping] = useState(null);
-
-    const load = useCallback(async () => {
-        setLoading(true);
-        try {
-            setItems((await getWbSupplies()).data);
-        } catch (error) {
-            await fail(error);
-        }
-        setLoading(false);
-    }, []);
-    useEffect(() => { load(); }, [load]);
-
-    const run = async (request, text) => {
-        try {
-            await request();
-            if (text) message.success(text);
-            await load();
-        } catch (error) {
-            await fail(error);
-        }
-    };
-
-    return (
-        <>
-            <Table size="small" rowKey="id" tableLayout="fixed" loading={loading} dataSource={items}
-                pagination={false} locale={{ emptyText: 'Поставок пока нет: они появятся после сборки' }}
-                columns={[
-                    { title: 'Поставка', render: (_, row) => <>
-                        <strong>{row.id}</strong>
-                        <div><Typography.Text type="secondary">
-                            {row.name} · {CARGO[row.cargo_type] || ''}</Typography.Text></div>
-                    </> },
-                    { title: 'Заданий', dataIndex: 'count', width: 90 },
-                    { title: 'Отгрузка', width: '22%', render: (_, row) => (row.point_id
-                        ? `пункт ${row.point_id}${row.shipping_date ? ` · ${dayjs(row.shipping_date).format('DD.MM')}` : ''}`
-                        : 'не задана') },
-                    { title: '', width: 200, render: (_, row) => (row.done
-                        ? <Space direction="vertical" size={4}>
-                            <Tag color="green">в доставке</Tag>
-                            <Button size="small" onClick={() => run(async () => {
-                                const { data } = await getWbSupplyBarcode(row.id);
-                                await printImages([data.file]);
-                            })}>QR-код поставки</Button>
-                        </Space>
-                        : <Space direction="vertical" size={4}>
-                            <Button size="small" onClick={() => setShipping(row)}>Куда отгружаем</Button>
-                            <Popconfirm title="Передать поставку в доставку? Добавить в неё задания после этого нельзя."
-                                okText="Передать" cancelText="Назад"
-                                onConfirm={() => run(() => deliverWbSupply(row.id), 'Поставка в доставке')}>
-                                <Button size="small" type="primary">Передать в доставку</Button>
-                            </Popconfirm>
-                        </Space>) },
-                ]} />
-            {shipping && <ShippingModal supply={shipping} onClose={() => setShipping(null)}
-                onDone={() => { setShipping(null); load(); }} />}
-        </>
-    );
-};
-
 const Settings = ({ status, reload }) => {
     const [customers, setCustomers] = useState([]);
     const [warehouses, setWarehouses] = useState([]);
@@ -299,7 +183,7 @@ const Settings = ({ status, reload }) => {
             <Form layout="vertical" onFinish={({ key }) => run(() => saveWbKey(key), 'Токен принят')}>
                 <Form.Item name="key" label="Токен WB API" rules={[{ required: true, min: 10 }]}
                     extra={status.configured ? `Сохранён, заканчивается на ${status.tail}`
-                        : 'Кабинет продавца → Интеграции по API → Создать токен → Для интеграции вручную. Категории: Маркетплейс и Контент, доступ «Чтение и запись».'}>
+                        : 'Кабинет продавца → Интеграции по API → Создать токен → Для интеграции вручную. Категории: Маркетплейс, Контент, Цены и скидки, Возвраты покупателями, Вопросы и отзывы, Финансы; доступ «Чтение и запись».'}>
                     <Input.Password autoComplete="off" />
                 </Form.Item>
                 <Button htmlType="submit" loading={busy}>Сохранить токен</Button>
@@ -341,7 +225,15 @@ const WbPage = () => {
                 { key: 'orders', label: 'Заказы', disabled: !status.configured,
                     children: <Orders reload={load} /> },
                 { key: 'supplies', label: 'Поставки', disabled: !status.configured,
-                    children: <Supplies /> },
+                    children: <WbSupplies /> },
+                { key: 'products', label: 'Товары, остатки, цены', disabled: !status.configured,
+                    children: <WbProducts status={status} reload={load} /> },
+                { key: 'returns', label: 'Возвраты', disabled: !status.configured,
+                    children: <WbReturns /> },
+                { key: 'reviews', label: 'Отзывы и вопросы', disabled: !status.configured,
+                    children: <WbReviews /> },
+                { key: 'money', label: 'Деньги', disabled: !status.configured,
+                    children: <WbMoney /> },
                 { key: 'settings', label: 'Настройки',
                     children: <Settings status={status} reload={load} /> },
             ]} />

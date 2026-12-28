@@ -50,6 +50,8 @@ import OzonSellerPage from './components/OzonSellerPage';
 import YandexPage from './components/YandexPage';
 import MarketBatchPage from './components/MarketBatchPage';
 import WbPage from './components/WbPage';
+import WbSupplies from './components/WbSupplies';
+import ZzapPage from './components/ZzapPage';
 import { WB, YANDEX } from './utils/marketplaces';
 import ApiServicesPage from './components/ApiServicesPage';
 import EmexPage from './components/EmexPage';
@@ -211,7 +213,7 @@ const AppRoutes = () => (
         <Route path="/customer-orders/stock" element={<RequireAuth><CustomerOrderAssemblyPage /></RequireAuth>} />
         <Route path="/customer-orders/stock/ozon" element={<RequireAuth><OzonBatchPage /></RequireAuth>} />
         <Route path="/customer-orders/stock/yandex" element={<RequireAdmin><MarketBatchPage key="yandex" market={YANDEX} /></RequireAdmin>} />
-        <Route path="/customer-orders/stock/wb" element={<RequireAdmin><MarketBatchPage key="wb" market={WB} /></RequireAdmin>} />
+        <Route path="/customer-orders/stock/wb" element={<RequireAdmin><MarketBatchPage key="wb" market={WB} shipping={<WbSupplies />} /></RequireAdmin>} />
         <Route path="/customer-orders/stock/scan" element={<RequireAuth><StockOrdersPage /></RequireAuth>} />
         <Route path="/customer-orders/receipts" element={<RequireAuth><SupplierReceiptsPage /></RequireAuth>} />
         <Route path="/customer-orders/suppliers" element={<RequireAuth><CustomerSupplierOrdersPage /></RequireAuth>} />
@@ -226,6 +228,7 @@ const AppRoutes = () => (
         <Route path="/ozon" element={<RequireAdmin><OzonSellerPage /></RequireAdmin>} />
         <Route path="/yandex" element={<RequireAdmin><YandexPage /></RequireAdmin>} />
         <Route path="/wildberries" element={<RequireAdmin><WbPage /></RequireAdmin>} />
+        <Route path="/zzap" element={<RequireAdmin><ZzapPage /></RequireAdmin>} />
         <Route path="/documents/1c" element={<RequireAdmin><OneCExchangePage /></RequireAdmin>} />
         <Route path="/documents/1c/workspace" element={<RequireAuth><OneCWorkspacePage /></RequireAuth>} />
         <Route path="/trips" element={<RequireAuth><TripsPage /></RequireAuth>} />

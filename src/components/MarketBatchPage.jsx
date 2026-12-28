@@ -7,7 +7,7 @@ import MarketRunPanel from './MarketRunPanel';
 const errorText = (error) => error.response?.data?.detail || 'Не удалось выполнить операцию';
 
 // Свод по деталям: взять всё одним заходом, затем сканировать по штуке.
-const MarketBatchPage = ({ market }) => {
+const MarketBatchPage = ({ market, shipping }) => {
     const [batch, setBatch] = useState({ items: [], without_order: [] });
     const [loading, setLoading] = useState(true);
     const [code, setCode] = useState('');
@@ -24,6 +24,20 @@ const MarketBatchPage = ({ market }) => {
         .finally(() => setLoading(false)), [market]);
 
     useEffect(() => { load(); }, [load]);
+
+    const [syncing, setSyncing] = useState(false);
+    const sync = async () => {
+        setSyncing(true);
+        try {
+            await market.sync();
+            setError('');
+        } catch (failure) {
+            setError(errorText(failure));
+        }
+        await load();
+        setSyncing(false);
+        input.current?.focus();
+    };
 
     const openLabel = async (number) => {
         try {
@@ -77,6 +91,8 @@ const MarketBatchPage = ({ market }) => {
             <Space wrap>
                 <Typography.Title level={4} style={{ margin: 0 }}>{market.title}</Typography.Title>
                 <Button icon={<ReloadOutlined />} onClick={load}>Обновить</Button>
+                {market.sync && <Button type="primary" loading={syncing} onClick={sync}>
+                    Загрузить заказы из {market.name}</Button>}
                 <Typography.Text type="secondary">Осталось собрать: {total - picked} шт.</Typography.Text>
             </Space>
             <MarketRunPanel market={market} onChanged={load} preview={setLabel}
@@ -133,6 +149,7 @@ const MarketBatchPage = ({ market }) => {
                         onClick={() => openLabel(row.posting_number)}>{market.labelButton.toLowerCase()}</Button>}
                 </div>)}
             </Card>}
+            {shipping && <Card size="small" title="Отгрузка: поставки">{shipping}</Card>}
             {label && <OzonLabelPreview selection={label} onClose={() => {
                 setLabel(null);
                 setTimeout(() => input.current?.focus(), 0);

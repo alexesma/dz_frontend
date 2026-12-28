@@ -52,6 +52,8 @@ const printWb = async (numbers) => {
 export const WB = {
     title: 'Сборка WB',
     name: 'WB',
+    // загрузка новых заданий прямо со страницы сборки
+    sync: wb.syncWb,
     orders: '«Wildberries» → «Заказы»',
     labelsButton: 'Стикеры WB',
     labelButton: 'Стикер',
