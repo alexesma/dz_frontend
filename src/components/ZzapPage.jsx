@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-    Alert, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tabs, Tag,
+    Alert, Button, Card, Form, Input, Modal, Select, Space, Table, Tabs, Tag,
     Typography, message,
 } from 'antd';
 import dayjs from 'dayjs';
@@ -8,7 +8,7 @@ import { searchAutopartsByOem } from '../api/autoparts';
 import { getWarehouses } from '../api/storage';
 import {
     changeZzapStatus, getZzapOrders, getZzapStatus, getZzapStatuses, linkZzapOffer,
-    releaseZzapOrder, saveZzapKey, saveZzapSettings, syncZzap, takeZzapOrder,
+    saveZzapKey, saveZzapSettings, syncZzap, takeZzapOrder,
 } from '../api/zzap';
 import { fail } from './yandexCommon';
 
@@ -111,7 +111,7 @@ const Orders = ({ reload }) => {
         <Space direction="vertical" style={{ width: '100%' }}>
             <Space wrap>
                 <Button type="primary" loading={busy === 'sync'} onClick={() => run('sync',
-                    () => syncZzap(14), (result) => `Заказов: ${result.loaded}, новых: ${result.new}`)}>
+                    () => syncZzap(14), (result) => `Заказов: ${result.loaded}, новых: ${result.new}, в комплектацию: ${result.taken}`)}>
                     Загрузить из ZZap</Button>
                 <Input.Search allowClear placeholder="Номер заказа или артикул" style={{ width: 260 }}
                     onSearch={(q) => setFilters({ page: 1, q: q || undefined })} />
@@ -144,20 +144,12 @@ const Orders = ({ reload }) => {
                         <Button size="small" onClick={() => setStatusOrder(row)}>Изменить статус</Button>
                     </Space> },
                     { title: 'Комплектация', width: 180, render: (_, row) => {
-                        if (row.released) return <Tag>снят с комплектации</Tag>;
                         if (!row.customer_order_id) {
                             return <Button size="small" type="primary" loading={busy === row.code_order}
                                 onClick={() => run(row.code_order, () => takeZzapOrder(row.code_order),
                                     () => 'Заказ добавлен в комплектацию')}>В комплектацию</Button>;
                         }
-                        return <Space direction="vertical" size={4}>
-                            <Tag color="green">в комплектации</Tag>
-                            <Popconfirm title="Перестать держать товар? Заказ закроется в обычный срок."
-                                okText="Снять" cancelText="Назад"
-                                onConfirm={() => run(row.code_order, () => releaseZzapOrder(row.code_order))}>
-                                <Button size="small">Снять</Button>
-                            </Popconfirm>
-                        </Space>;
+                        return <Tag color="green">добавлен</Tag>;
                     } },
                 ]} />
             {linking && <LinkPart order={linking} onClose={() => setLinking(null)}
