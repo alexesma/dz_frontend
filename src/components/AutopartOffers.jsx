@@ -1199,7 +1199,7 @@ const AutopartOffers = () => {
         const options = [];
         const seen = new Set();
 
-        for (const brand of [...offers, ...historicalOffers]
+        for (const brand of [...offers, ...tissOffers, ...historicalOffers]
             .map((item) => item.brand_name)
             .filter((value) => value && value.trim())) {
             const normalized = String(brand).trim();
@@ -1232,7 +1232,7 @@ const AutopartOffers = () => {
         }
 
         return options;
-    }, [historicalOffers, offers, siteBrandCandidates]);
+    }, [historicalOffers, offers, siteBrandCandidates, tissOffers]);
 
     const loadBrandCatalog = useCallback(async () => {
         if (Array.isArray(brandCatalogRef.current)) {
@@ -1466,7 +1466,7 @@ const AutopartOffers = () => {
 
     const mergedRemoteSiteOffers = useMemo(() => {
         const normalizedOem = String(currentOem || '').trim().toUpperCase();
-        const normalizedBrand = String(selectedBrand || '').trim();
+        const normalizedBrand = String(siteResponseDiagnostics?.requestedBrand || '').trim();
         const baseQueryLabel = [normalizedBrand, normalizedOem]
             .filter(Boolean)
             .join(' ')
@@ -1532,7 +1532,7 @@ const AutopartOffers = () => {
         ]);
     }, [
         currentOem,
-        selectedBrand,
+        siteResponseDiagnostics,
         showCrosses,
         siteExactCrossOffers,
         siteExactOffers,
@@ -4025,8 +4025,14 @@ const AutopartOffers = () => {
         const minQty = localFilters.minQty;
         const maxDelivery = localFilters.maxDelivery;
 
-        return [...offers, ...tissOffers].filter((item) => {
-            const brandValue = (item.brand_name || '').toLowerCase();
+        const rows = [...offers, ...tissOffers];
+        // набран бренд целиком: «VIC» не должен показывать VICTOR REINZ
+        const exactBrand = rows.some(
+            (item) => (item.brand_name || '').trim().toLowerCase() === brandNeedle
+        );
+
+        return rows.filter((item) => {
+            const brandValue = (item.brand_name || '').trim().toLowerCase();
             const providerValue = (item.provider_name || '').toLowerCase();
             const priceValue = Number(item.price ?? Number.NaN);
             const qtyValue = Number(item.quantity ?? Number.NaN);
@@ -4034,7 +4040,9 @@ const AutopartOffers = () => {
                 item.min_delivery_day ?? item.max_delivery_day ?? Number.NaN
             );
 
-            if (brandNeedle && !brandValue.includes(brandNeedle)) {
+            if (brandNeedle && (exactBrand
+                ? brandValue !== brandNeedle
+                : !brandValue.includes(brandNeedle))) {
                 return false;
             }
             if (providerNeedle && !providerValue.includes(providerNeedle)) {
