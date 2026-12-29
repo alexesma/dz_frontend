@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Form, Input, Modal, Radio, Select, Space, Spin, message } from 'antd';
+import { Alert, Button, Checkbox, Form, Input, Modal, Radio, Select, Space, Spin, message } from 'antd';
 import { getOzonStockConfig, getOzonStockSources, setOzonStockConfig } from '../api/ozon';
 
 function offersFromText(value = '') {
@@ -14,6 +14,7 @@ function errorText(error) {
 export default function OzonStockSettings({ selectedOffers, onClose }) {
     const [form] = Form.useForm();
     const mode = Form.useWatch('mode', form);
+    const allOffers = Form.useWatch('all_offers', form);
     const [config, setConfig] = useState(null);
     const [sources, setSources] = useState([]);
     const [error, setError] = useState(null);
@@ -28,6 +29,7 @@ export default function OzonStockSettings({ selectedOffers, onClose }) {
             form.setFieldsValue({
                 mode: settings.data.mode,
                 provider_config_id: settings.data.provider_config_id ?? undefined,
+                all_offers: settings.data.all_offers,
                 offers: settings.data.offer_ids.join('\n'),
             });
         }).catch((failure) => {
@@ -43,7 +45,8 @@ export default function OzonStockSettings({ selectedOffers, onClose }) {
             await setOzonStockConfig({
                 mode: values.mode,
                 provider_config_id: values.mode === 'pricelist' ? values.provider_config_id : null,
-                offer_ids: offersFromText(values.offers),
+                all_offers: Boolean(values.all_offers),
+                offer_ids: values.all_offers ? [] : offersFromText(values.offers),
             });
             message.success('Настройки автообновления остатков сохранены');
             onClose();
@@ -82,10 +85,14 @@ export default function OzonStockSettings({ selectedOffers, onClose }) {
                         message="Товары и компоненты комплектов берут остаток из актуального прайса."
                         description="Для комплекта с составом считаются полные наборы. Без состава используется строка самого артикула. Товары и компоненты вне прайса получают остаток 0." />
                 </>}
-                <Form.Item name="offers" label="Артикулы Ozon" extra="По одному на строку или через запятую. Пустой список приостанавливает автообновление.">
-                    <Input.TextArea autoSize={{ minRows: 4, maxRows: 9 }} />
+                <Form.Item name="all_offers" valuePropName="checked"
+                    extra="Новые товары добавляются сами после загрузки из Ozon и сопоставления. Товар без остатка получит 0.">
+                    <Checkbox>Обновлять все сопоставленные товары</Checkbox>
                 </Form.Item>
-                {selectedOffers.length > 0 && <Button onClick={() => form.setFieldValue('offers',
+                {!allOffers && <Form.Item name="offers" label="Артикулы Ozon" extra="По одному на строку или через запятую. Пустой список приостанавливает автообновление.">
+                    <Input.TextArea autoSize={{ minRows: 4, maxRows: 9 }} />
+                </Form.Item>}
+                {!allOffers && selectedOffers.length > 0 && <Button onClick={() => form.setFieldValue('offers',
                     [...new Set([...offersFromText(form.getFieldValue('offers')), ...selectedOffers])].join('\n'))}>
                     Добавить выбранные ({selectedOffers.length})
                 </Button>}
