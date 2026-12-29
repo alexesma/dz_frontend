@@ -51,7 +51,7 @@ export default function OzonAutoPrices() {
         ...(config.last_result?.held || []).map((row) => `${row.offer_id}: в Ozon ${row.current}, у нас ${row.new}`),
         ...(config.last_result?.failed || []).map((row) => `${row.offer_id}: ${row.error}`),
     ];
-    return <Popover title="Цены раз в день в 09:10" content={<div style={{ maxWidth: 360 }}>
+    return <Popover title="Цены в 09:10, 13:10 и 17:10" content={<div style={{ maxWidth: 360 }}>
         <div>Уходит «Цена для Ozon», если она отличается. Заполнена у товаров: {config.saved_prices}.</div>
         <div>Скачок больше 20% не отправляется.</div>
         {!config.writes && <Typography.Text type="warning">Изменение цен отключено на сервере.</Typography.Text>}
@@ -68,7 +68,7 @@ export default function OzonAutoPrices() {
     </div>}>
         <Space>
             <Switch checked={config.enabled} loading={saving} onChange={toggle} />
-            Отправлять цены ежедневно
+            Отправлять цены автоматически
         </Space>
     </Popover>;
 }
