@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Popover, Space, Switch, Typography, message } from 'antd';
-import { getOzonAutoPrices, setOzonAutoPrices } from '../api/ozon';
+import { Button, Popconfirm, Popover, Space, Switch, Typography, message } from 'antd';
+import { getOzonAutoPrices, runOzonAutoPrices, setOzonAutoPrices } from '../api/ozon';
 
 function summary(result) {
     if (!result) return 'Запусков ещё не было.';
@@ -12,6 +12,7 @@ function summary(result) {
 export default function OzonAutoPrices() {
     const [config, setConfig] = useState(null);
     const [saving, setSaving] = useState(false);
+    const [sending, setSending] = useState(false);
 
     useEffect(() => {
         let active = true;
@@ -31,6 +32,20 @@ export default function OzonAutoPrices() {
         }
     }
 
+    async function sendNow() {
+        setSending(true);
+        try {
+            const { data } = await runOzonAutoPrices();
+            setConfig(data);
+            message.success(summary(data.last_result));
+        } catch (error) {
+            const detail = error.response?.data?.detail;
+            message.error(typeof detail === 'string' ? detail : 'Не удалось отправить цены.');
+        } finally {
+            setSending(false);
+        }
+    }
+
     if (!config) return null;
     const problems = [
         ...(config.last_result?.held || []).map((row) => `${row.offer_id}: в Ozon ${row.current}, у нас ${row.new}`),
@@ -45,6 +60,11 @@ export default function OzonAutoPrices() {
             {summary(config.last_result)}
         </div>
         {problems.slice(0, 10).map((text) => <div key={text}>{text}</div>)}
+        <Popconfirm title="Отправить цены в Ozon сейчас?" okText="Отправить" cancelText="Отмена"
+            onConfirm={sendNow}>
+            <Button type="primary" style={{ marginTop: 8 }} loading={sending}
+                disabled={!config.writes}>Отправить сейчас</Button>
+        </Popconfirm>
     </div>}>
         <Space>
             <Switch checked={config.enabled} loading={saving} onChange={toggle} />
