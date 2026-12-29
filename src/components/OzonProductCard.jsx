@@ -123,17 +123,23 @@ export default function OzonProductCard({ row, onClose, writesEnabled, onPhotos,
             {workflow?.published_stock != null && <Descriptions.Item label="Передано в Ozon">{workflow.published_stock}</Descriptions.Item>}
         </Descriptions>
         <div style={{ height: 16 }} />
-        <Typography.Title level={5}>Наши варианты</Typography.Title>
+        <Typography.Title level={5}>{donor?.kit ? 'Состав набора' : 'Наши варианты'}</Typography.Title>
         <Table size="small" pagination={false} rowKey="id" dataSource={donor?.variants || []}
             columns={[
                 { title: 'Артикул', render: (_, row) => `${row.brand} ${row.oem_number}` },
                 { title: 'Свободно', dataIndex: 'free', width: 100, align: 'right' },
+                ...(donor?.kit ? [{ title: 'В наборе', dataIndex: 'per_kit', width: 90, align: 'right' }] : []),
                 {
                     title: 'Опт, ₽', dataIndex: 'own_price', width: 90, align: 'right',
                     render: (value) => Number(value) || '—',
                 },
             ]} />
-        <div style={{ margin: '4px 0 16px' }}>Всего свободно для Ozon: {donor?.total ?? '—'} шт.</div>
+        <div style={{ margin: '4px 0 16px' }}>
+            {donor?.kit
+                ? `Наборов для Ozon ${donor.source === 'pricelist' ? 'по входящему прайсу' : 'по складу'}: ${donor.total}`
+                : `Всего свободно для Ozon: ${donor?.total ?? '—'} шт.`}
+            {donor?.error && <div><Typography.Text type="warning">{donor.error}</Typography.Text></div>}
+        </div>
         <Descriptions size="small" column={1} bordered title="Цена">
             <Descriptions.Item label="В Ozon">{price ? (price.price ?? '—') : <Spin size="small" />}</Descriptions.Item>
             <Descriptions.Item label="Цена для Ozon">
