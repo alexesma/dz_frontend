@@ -13,6 +13,7 @@ import OzonKitDialog from './OzonKitDialog';
 import OzonLabelPreview from './OzonLabelPreview';
 import OzonOrderMoney from './OzonOrderMoney';
 import OzonReports from './OzonReports';
+import OzonAutoPrices from './OzonAutoPrices';
 import OzonStockSettings from './OzonStockSettings';
 import OzonLegalEntityDialog from './OzonLegalEntityDialog';
 import OzonProductCard from './OzonProductCard';
@@ -883,6 +884,7 @@ export default function OzonSellerPage() {
                             }
                         },
                     })}>Загрузить цены из Ozon</Button>}
+                    {dataset === 'products' && <OzonAutoPrices />}
                     {['products', 'stock'].includes(dataset) && <Button onClick={() => setStockSettingsOpen(true)}>
                         Автообновление остатков
                     </Button>}

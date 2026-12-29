@@ -91,6 +91,8 @@ export const getOzonPostingMoney = (number) => api.get(`/ozon/fbs/${encodeURICom
 export const getOzonOrderMoney = (params) => api.get('/ozon/money/orders', { params });
 export const getOzonStockDonor = (autopartId) => api.get('/ozon/stock-donor', { params: { autopart_id: autopartId } });
 export const saveLocalOzonPrice = (data) => api.put('/ozon/prices/local', data);
+export const getOzonAutoPrices = () => api.get('/ozon/prices/auto');
+export const setOzonAutoPrices = (data) => api.put('/ozon/prices/auto', data);
 export const importCurrentOzonPrices = () => api.post('/ozon/prices/import-current', null, { timeout: 60000 });
 export const getOzonPricesExcel = () => blobErrors(
     api.get('/ozon/prices/excel', { responseType: 'blob', timeout: 60000 }),
